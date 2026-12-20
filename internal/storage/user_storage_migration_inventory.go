@@ -16,7 +16,7 @@ var userStorageMigrationTables = map[string]migrationTableRule{
 	"kept_ahead_messages":             {migrationLocal, `(SELECT a.user_id FROM @accounts a WHERE a.id=r.account_id)`, "message_id,account_id"},
 	"folder_keep_content_presets":     {migrationLocal, `(SELECT a.user_id FROM @accounts a WHERE a.id=r.account_id)`, "account_id,folder,keep_content"},
 	"pgp_draft_signing":               {migrationLocal, `(SELECT a.user_id FROM @messages m JOIN @accounts a ON a.id=m.account_id WHERE m.id=r.message_id)`, "message_id"},
-	"pgp_signing_settings":            {migrationLocal, `(SELECT a.user_id FROM @accounts a WHERE a.id=r.account_id)`, "account_id,mode"},
+	"pgp_signing_settings":            {migrationLocal, `(SELECT a.user_id FROM @accounts a WHERE a.id=r.account_id)`, "account_id,mode,ai_signing"},
 	"pgp_signing_keys":                {migrationLocal, `(SELECT a.user_id FROM @accounts a WHERE a.id=r.account_id)`, "account_id,address,fingerprint,public_key,encrypted_key,publish_status"},
 	"account_identities":              {migrationLocal, `(SELECT a.user_id FROM @accounts a WHERE a.id=r.account_id)`, "id,account_id,name,email,reply_to,signature_id,source,provider_identity_id,sort_order,created_at,updated_at,smtp_host,smtp_port,smtp_tls_mode,smtp_username,encrypted_smtp_password"},
 	"account_signature_settings":      {migrationLocal, `(SELECT a.user_id FROM @accounts a WHERE a.id=r.account_id)`, "account_id,new_signature_id,reply_signature_id,forward_signature_id,new_enabled,reply_enabled,forward_enabled,reply_placement,forward_placement,updated_at"},

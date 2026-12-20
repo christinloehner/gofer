@@ -25,7 +25,7 @@ func TestPGPSigningMigration(t *testing.T) {
 func TestPGPSigningMigrationCopiesOnlyTheMailboxOwnersData(t *testing.T) {
 	source := sharedMigrationFixture(t)
 	migrationFixtureSQL(t, source, `
-		INSERT INTO pgp_signing_settings VALUES ('alice-mail', 'manual'), ('bob-mail', 'always');
+		INSERT INTO pgp_signing_settings VALUES ('alice-mail', 'manual', 1), ('bob-mail', 'always', 0);
 		INSERT INTO pgp_signing_keys VALUES
 			('alice-mail','alex@example.test','AABB','public fixture',x'0102','pending'),
 			('bob-mail','robin@example.test','CCDD','other fixture',x'0304','published');
@@ -59,6 +59,9 @@ func TestPGPSigningMigrationCopiesOnlyTheMailboxOwnersData(t *testing.T) {
 			if err != nil || key.Fingerprint != "AABB" || key.Public != "public fixture" || string(key.Encrypted) != "\x01\x02" {
 				t.Fatalf("copied key does not match the source: %v", err)
 			}
+			if allowed, err := dest.PGPAISigning(t.Context(), "alice-mail"); err != nil || !allowed {
+				t.Fatalf("copied AI signing choice = %t, err = %v", allowed, err)
+			}
 			certificate, err := dest.PGPSigningCertificate(t.Context(), "alice-mail", "alex@example.test")
 			if err != nil || certificate.Status != "pending" {
 				t.Fatalf("copied publication status = %q, err = %v", certificate.Status, err)
@@ -77,4 +80,32 @@ func TestPGPDraftReadFailureDoesNotLookUnsigned(t *testing.T) {
 	if _, err := db.DraftPGPSign(t.Context(), "1"); err == nil {
 		t.Fatal("a missing signing table looked like an unsigned draft")
 	}
+}
+
+func TestPGPAISigningIsOffUntilChosen(t *testing.T) {
+	db := sharedMigrationFixture(t)
+	check := func(wantAllowed bool, wantMode string) {
+		t.Helper()
+		allowed, err := db.PGPAISigning(t.Context(), "alice-mail")
+		if err != nil || allowed != wantAllowed {
+			t.Fatalf("AI signing = %t (%v), want %t", allowed, err, wantAllowed)
+		}
+		mode, err := db.PGPSigningMode(t.Context(), "alice-mail")
+		if err != nil || mode != wantMode {
+			t.Fatalf("mode = %q (%v), want %q", mode, err, wantMode)
+		}
+	}
+	check(false, "off")
+	if err := db.SetPGPAISigning(t.Context(), "alice-mail", true); err != nil {
+		t.Fatal(err)
+	}
+	check(true, "off")
+	if err := db.SetPGPSigningMode(t.Context(), "alice-mail", "always"); err != nil {
+		t.Fatal(err)
+	}
+	check(true, "always")
+	if err := db.SetPGPAISigning(t.Context(), "alice-mail", false); err != nil {
+		t.Fatal(err)
+	}
+	check(false, "always")
 }

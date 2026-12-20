@@ -8937,5 +8937,8 @@
   "pgp.compose_always": "Este mensaje se firmará con OpenPGP.",
   "pgp.key_unusable": "Esta clave ya no se puede usar para firmar con esta dirección.",
   "pgp.public_key": "Clave pública",
-  "pgp.add_key": "Añadir clave"
+  "pgp.add_key": "Añadir clave",
+  "pgp.ai": "Permitir que el acceso de IA firme",
+  "pgp.ai_help": "Las apps de IA conectadas pueden enviar correo firmado desde esta cuenta. Si está desactivado, Gofer rechaza cualquier mensaje suyo que tenga que firmarse.",
+  "pgp.ai_sign_refused": "Esta cuenta no permite que el acceso de IA firme. El mensaje no se ha enviado."
 }

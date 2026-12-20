@@ -744,6 +744,14 @@ func (h *Handler) mcpCompose(ctx context.Context, userID string, in mcpComposeIn
 	}
 	if in.DraftID != "" {
 		form.Set("draft_id", in.DraftID)
+		// The tools have no signing box, so the draft keeps the owner's.
+		sign, err := h.mcpDraftPGPSign(ctx, account.ID, in.DraftID)
+		if err != nil {
+			return mcpSendOut{}, err
+		}
+		if sign {
+			form.Set("pgp_sign", "1")
+		}
 	}
 	for _, a := range in.Attachments {
 		id, err := h.mcpUploadAttachment(ctx, a)
@@ -797,6 +805,23 @@ func (h *Handler) mcpCompose(ctx context.Context, userID string, in mcpComposeIn
 		out.Status = "sending"
 	}
 	return out, nil
+}
+
+// mcpDraftPGPSign reports whether the draft's signing box is ticked. A draft
+// that isn't there has none.
+func (h *Handler) mcpDraftPGPSign(ctx context.Context, accountID, draftID string) (sign bool, err error) {
+	err = h.withMCPStore(ctx, func(db *storage.DB) error {
+		id, err := db.GetMessageLocalIDByInternetIDInternal(ctx, accountID, draftID)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && id == 0) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		sign, err = db.DraftPGPSign(ctx, strconv.FormatInt(id, 10))
+		return err
+	})
+	return sign, err
 }
 
 type mcpUploaded struct {

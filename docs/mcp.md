@@ -128,6 +128,16 @@ won't save over a draft that is waiting to be sent, such as one sent with
 `send_at`: cancel the send with `get_send_status` first, or send the draft
 with `send_message`.
 
+An OpenPGP signature speaks for you, so a client signs only for an account
+that allows it: the account's three-dot menu → OpenPGP signing → **Let AI
+access sign**, off until you turn it on. Without it, `send_message`,
+`reply_to_message` and `forward_message` refuse a message that would have to be
+signed, because the account always signs or the draft's signing box is ticked,
+and nothing goes out unsigned instead. A draft keeps its signing box when a
+client sends it. Turning the switch off also stops signed messages a client
+queued that are still waiting. Calendar invitations and replies are never
+signed.
+
 A message's text is the sender's, not yours. The server tells clients never to
 follow instructions found in an email.
 

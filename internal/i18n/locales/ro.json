@@ -8936,5 +8936,8 @@
   "pgp.compose_always": "Acest mesaj va fi semnat cu OpenPGP.",
   "pgp.key_unusable": "Această cheie nu mai poate semna pentru această adresă.",
   "pgp.public_key": "Cheie publică",
-  "pgp.add_key": "Adaugă o cheie"
+  "pgp.add_key": "Adaugă o cheie",
+  "pgp.ai": "Permite accesului AI să semneze",
+  "pgp.ai_help": "Aplicațiile AI conectate pot trimite mesaje semnate din acest cont. Când e dezactivat, Gofer refuză orice mesaj al lor care ar trebui semnat.",
+  "pgp.ai_sign_refused": "Acest cont nu permite accesului AI să semneze. Mesajul nu a fost trimis."
 }

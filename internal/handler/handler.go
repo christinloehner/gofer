@@ -6885,7 +6885,7 @@ func (h *Handler) handleCompose(w http.ResponseWriter, r *http.Request) {
 	msg.PGPSign = r.FormValue("pgp_sign") == "1"
 	queued, err := h.queueOutgoingMessage(ctx, accountID, localDraftMessageID, draftID, msg, time.Now().UTC(), false)
 	if errors.Is(err, errPGPSigning) {
-		writeComposeJSONError(w, r, http.StatusUnprocessableEntity, i18n.T(r.Context(), "pgp.sign_failed"))
+		writeComposeJSONError(w, r, http.StatusUnprocessableEntity, i18n.T(r.Context(), pgpFailureKey(err)))
 		return
 	}
 	if err != nil {
@@ -6948,7 +6948,7 @@ func (h *Handler) handleComposeSchedule(w http.ResponseWriter, r *http.Request) 
 	msg.PGPSign = r.FormValue("pgp_sign") == "1"
 	scheduled, err := h.queueOutgoingMessage(r.Context(), saved.AccountID, saved.MessageID, saved.DraftID, msg, scheduledFor, true)
 	if errors.Is(err, errPGPSigning) {
-		writeComposeJSONError(w, r, http.StatusUnprocessableEntity, i18n.T(r.Context(), "pgp.sign_failed"))
+		writeComposeJSONError(w, r, http.StatusUnprocessableEntity, i18n.T(r.Context(), pgpFailureKey(err)))
 		return
 	}
 	if err != nil {

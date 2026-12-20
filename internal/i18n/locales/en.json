@@ -8937,5 +8937,8 @@
   "pgp.compose_always": "This message will be signed with OpenPGP.",
   "pgp.key_unusable": "This key is no longer usable for signing with this address.",
   "pgp.public_key": "Public key",
-  "pgp.add_key": "Add a key"
+  "pgp.add_key": "Add a key",
+  "pgp.ai": "Let AI access sign",
+  "pgp.ai_help": "Connected AI apps may send signed mail from this account. When off, Gofer refuses any message of theirs that would have to be signed.",
+  "pgp.ai_sign_refused": "This account doesn’t let AI access sign. The message wasn’t sent."
 }

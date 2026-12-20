@@ -2363,7 +2363,8 @@ CREATE INDEX IF NOT EXISTS idx_mcp_oauth_spent_refresh_grant ON mcp_oauth_spent_
 
 CREATE TABLE IF NOT EXISTS pgp_signing_settings (
     account_id TEXT PRIMARY KEY NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-    mode TEXT NOT NULL CHECK (mode IN ('off', 'manual', 'always'))
+    mode TEXT NOT NULL CHECK (mode IN ('off', 'manual', 'always')),
+    ai_signing INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS pgp_draft_signing (
     message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE

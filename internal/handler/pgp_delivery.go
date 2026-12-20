@@ -17,10 +17,30 @@ import (
 
 var errPGPSigning = errors.New("OpenPGP signing failed for the sender address")
 
+// errPGPAISigning is the refusal of a mailbox that doesn't let AI access sign.
+var errPGPAISigning = fmt.Errorf("%w: AI access may not sign", errPGPSigning)
+
+// pgpFailureKey names the text that explains a signing failure.
+func pgpFailureKey(err error) string {
+	if errors.Is(err, errPGPAISigning) {
+		return "pgp.ai_sign_refused"
+	}
+	return "pgp.sign_failed"
+}
+
+// signedWith records the key that signed the waiting message and whether AI
+// access asked for it, which delivery checks again.
+func (s *outgoingMessageSnapshot) signedWith(ctx context.Context, fingerprint string) {
+	s.PGPFingerprint = fingerprint
+	s.PGPByAI = fingerprint != "" && mcpInvocation(ctx)
+}
+
 // buildComposeDelivery writes the MIME to deliver and returns the fingerprint
 // of the key that signed it, or "" for an unsigned message. It signs when the
 // mailbox always signs or the author ticked the box, so a waiting message that
-// is saved again follows the box and the sender's key as they are now.
+// is saved again follows the box and the sender's key as they are now. AI
+// access signs only for a mailbox that allows it; otherwise it is refused
+// with errPGPAISigning rather than sent unsigned.
 func (h *Handler) buildComposeDelivery(ctx context.Context, account, transport string, msg *message.OutgoingMessage) ([]byte, string, error) {
 	mode, err := h.db.PGPSigningMode(ctx, account)
 	if err != nil {
@@ -32,6 +52,15 @@ func (h *Handler) buildComposeDelivery(ctx context.Context, account, transport s
 	}
 	if h.auth == nil || !h.auth.IsEnabled() || mode == "off" {
 		return nil, "", errPGPSigning
+	}
+	if mcpInvocation(ctx) {
+		allowed, err := h.db.PGPAISigning(ctx, account)
+		if err != nil {
+			return nil, "", fmt.Errorf("load mailbox AI signing choice: %w", err)
+		}
+		if !allowed {
+			return nil, "", errPGPAISigning
+		}
 	}
 	fingerprint, private, err := h.accountStore.PGPSigningMaterial(ctx, h.userID(ctx), account, strings.ToLower(msg.FromEmail))
 	defer clear(private)
@@ -55,6 +84,15 @@ func checkQueuedPGP(ctx context.Context, db *storage.DB, send storage.OutgoingSe
 	}
 	if mode == "off" {
 		return errPGPSigning
+	}
+	if snapshot.PGPByAI {
+		allowed, err := db.PGPAISigning(ctx, send.AccountID)
+		if err != nil {
+			return fmt.Errorf("read AI signing choice before delivery: %w", err)
+		}
+		if !allowed {
+			return errPGPAISigning
+		}
 	}
 	key, err := db.PGPSigningCertificate(ctx, send.AccountID, strings.ToLower(send.EnvelopeFrom))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -99,7 +137,7 @@ func (s *userMailDeliveryScope) finishPGPCheck(ctx context.Context, send storage
 func pgpQueueErrorText(ctx context.Context, owner string, failure error) string {
 	ctx = i18n.ForUser(ctx, owner)
 	if errors.Is(failure, errPGPSigning) {
-		return i18n.T(ctx, "pgp.sign_failed")
+		return i18n.T(ctx, pgpFailureKey(failure))
 	}
 	return i18n.T(ctx, "server.error.mailbox_unavailable")
 }

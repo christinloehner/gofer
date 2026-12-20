@@ -9,6 +9,7 @@ import (
 	"github.com/cristianadrielbraun/gofer/components/input"
 	"github.com/cristianadrielbraun/gofer/components/label"
 	selectcomp "github.com/cristianadrielbraun/gofer/components/select"
+	switchcomp "github.com/cristianadrielbraun/gofer/components/switch"
 	"github.com/cristianadrielbraun/gofer/components/textarea"
 	"github.com/cristianadrielbraun/gofer/internal/auth"
 	"github.com/cristianadrielbraun/gofer/internal/i18n"
@@ -23,6 +24,7 @@ type PGPSettingsData struct {
 	Addresses              []string
 	Keys                   []storage.PGPSigningKey
 	Mode, Error, VerifyURL string
+	AISigning              bool
 }
 
 const pgpDialogID = "account-pgp-dialog"
@@ -85,6 +87,17 @@ templ PGPSettingsPanel(data PGPSettingsData) {
 							<p class="text-xs">{ i18n.T(ctx, "pgp.mode_" + data.Mode) }</p>
 						}
 					</div>
+				</div>
+				<div class="settings-row flex flex-col gap-4 border-t border-border/60 pt-5 sm:flex-row sm:items-center sm:justify-between">
+					<div class="min-w-0">
+						<h4 id="pgp-ai-label" class="text-sm font-medium text-foreground">{ i18n.T(ctx, "pgp.ai") }</h4>
+						<p id="pgp-ai-help" class="mt-1 text-xs text-muted-foreground">{ i18n.T(ctx, "pgp.ai_help") }</p>
+					</div>
+					<form class="shrink-0" method="post" action={ pgpSettingsPath(data.Account.ID) } hx-post={ pgpSettingsPath(data.Account.ID) } hx-target="#account-pgp-panel" hx-swap="outerHTML" hx-trigger="change">
+						@pgpCSRF(data.Account.ID)
+						<input type="hidden" name="pgp_action" value="ai"/>
+						@switchcomp.Switch(switchcomp.Props{ID: "pgp-ai", Name: "pgp_ai", Value: "1", DefaultChecked: data.AISigning, Disabled: data.VerifyURL != "", Attributes: templ.Attributes{"aria-labelledby": "pgp-ai-label", "aria-describedby": "pgp-ai-help"}})
+					</form>
 				</div>
 			</div>
 			for index, key := range data.Keys {

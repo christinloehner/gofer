@@ -125,6 +125,15 @@ func (in mcpRequest) target() (string, error) {
 	return path, nil
 }
 
+// mcpInvocationKey marks the context of a request an MCP tool makes, which no
+// client can set from outside.
+type mcpInvocationKey struct{}
+
+func mcpInvocation(ctx context.Context) bool {
+	marked, _ := ctx.Value(mcpInvocationKey{}).(bool)
+	return marked
+}
+
 // mcpInvoke sends in through the routes SetMCPDispatch set, as the user in
 // ctx.
 func (h *Handler) mcpInvoke(ctx context.Context, in mcpRequest) (mcpResponse, error) {
@@ -170,7 +179,7 @@ func (h *Handler) mcpInvoke(ctx context.Context, in mcpRequest) (mcpResponse, er
 	if method == "" {
 		method = http.MethodPost
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, body)
+	req, err := http.NewRequestWithContext(context.WithValue(ctx, mcpInvocationKey{}, true), method, target, body)
 	if err != nil {
 		return mcpResponse{}, fmt.Errorf("build request: %w", err)
 	}

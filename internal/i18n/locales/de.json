@@ -8936,5 +8936,8 @@
   "pgp.compose_always": "Diese Nachricht wird mit OpenPGP signiert.",
   "pgp.key_unusable": "Dieser Schlüssel ist für diese Adresse nicht mehr zum Signieren geeignet.",
   "pgp.public_key": "Öffentlicher Schlüssel",
-  "pgp.add_key": "Schlüssel hinzufügen"
+  "pgp.add_key": "Schlüssel hinzufügen",
+  "pgp.ai": "KI-Zugriff darf signieren",
+  "pgp.ai_help": "Verbundene KI-Apps dürfen von diesem Konto signierte Mails senden. Wenn aus, lehnt Gofer jede ihrer Nachrichten ab, die signiert werden müsste.",
+  "pgp.ai_sign_refused": "Dieses Konto erlaubt dem KI-Zugriff nicht, zu signieren. Die Nachricht wurde nicht gesendet."
 }

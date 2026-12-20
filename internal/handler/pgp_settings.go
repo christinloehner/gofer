@@ -94,6 +94,10 @@ func (h *Handler) handlePGPSettings(w http.ResponseWriter, r *http.Request) {
 				} else if err := db.SetPGPSigningMode(ctx, account.ID, mode); err != nil {
 					return err
 				}
+			} else if action == "ai" {
+				if err := db.SetPGPAISigning(ctx, account.ID, r.PostFormValue("pgp_ai") == "1"); err != nil {
+					return err
+				}
 			} else if action == "remove" {
 				if err := db.RemovePGPSigningKey(ctx, account.ID, address, r.PostFormValue("pgp_fingerprint")); err != nil {
 					view.Error = "pgp.action_failed"
@@ -144,6 +148,10 @@ func (h *Handler) handlePGPSettings(w http.ResponseWriter, r *http.Request) {
 		}
 
 		view.Mode, err = db.PGPSigningMode(ctx, account.ID)
+		if err != nil {
+			return err
+		}
+		view.AISigning, err = db.PGPAISigning(ctx, account.ID)
 		if err != nil {
 			return err
 		}

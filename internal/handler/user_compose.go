@@ -246,7 +246,7 @@ func (h *Handler) saveUserComposeDraft(ctx context.Context, r *http.Request) (co
 				return c, err
 			}
 			waiting := snapshotOutgoingMessage(&delivery)
-			waiting.PGPFingerprint = fingerprint
+			waiting.signedWith(ctx, fingerprint)
 			if c.ProviderSync != nil {
 				waiting.DraftRevision = revision
 			}
@@ -259,7 +259,7 @@ func (h *Handler) saveUserComposeDraft(ctx context.Context, r *http.Request) (co
 		return c, nil
 	})
 	if errors.Is(err, errPGPSigning) {
-		return fail(http.StatusUnprocessableEntity, i18n.T(ctx, "pgp.sign_failed"))
+		return fail(http.StatusUnprocessableEntity, i18n.T(ctx, pgpFailureKey(err)))
 	}
 	if refused := composeDraftWaitingError(err); refused != nil {
 		return composeDraftSaveResult{}, refused

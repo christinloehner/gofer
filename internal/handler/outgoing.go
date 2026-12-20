@@ -57,6 +57,7 @@ type outgoingMessageSnapshot struct {
 	Date                 time.Time                     `json:"date"`
 	Attachments          []outgoingAttachmentSnapshot  `json:"attachments,omitempty"`
 	PGPFingerprint       string                        `json:"pgp_fingerprint,omitempty"`
+	PGPByAI              bool                          `json:"pgp_by_ai,omitempty"`
 	IdentityID           string                        `json:"identity_id,omitempty"`
 	// IdentitySMTP sends the message through the identity's own server.
 	IdentitySMTP bool `json:"identity_smtp,omitempty"`
@@ -223,7 +224,7 @@ func (h *Handler) queueOutgoingMessage(ctx context.Context, accountID string, lo
 		return storage.OutgoingSend{}, fmt.Errorf("build outgoing message: %w", err)
 	}
 	snapshot := snapshotOutgoingMessage(msg)
-	snapshot.PGPFingerprint = fingerprint
+	snapshot.signedWith(ctx, fingerprint)
 	if localMessageID > 0 && strings.TrimSpace(draftID) != "" {
 		if snapshot.DraftRevision, err = h.db.UserProviderDraftLocalRevision(ctx, accountID, strings.TrimSpace(draftID)); err != nil {
 			return storage.OutgoingSend{}, err
@@ -1118,7 +1119,7 @@ func (h *Handler) refreshPendingOutgoingSend(ctx context.Context, saved composeD
 		return fmt.Errorf("build outgoing message: %w", err)
 	}
 	waiting := snapshotOutgoingMessage(msg)
-	waiting.PGPFingerprint = fingerprint
+	waiting.signedWith(ctx, fingerprint)
 	snapshotJSON, err := json.Marshal(waiting)
 	if err != nil {
 		return fmt.Errorf("encode outgoing message: %w", err)
