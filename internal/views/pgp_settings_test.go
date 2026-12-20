@@ -60,3 +60,17 @@ func TestPGPSettingsMenuOnlyForSignedInMailAccounts(t *testing.T) {
 		}
 	}
 }
+
+// A dialog that opens by itself moves to the end of the page before htmx has
+// bound its forms, which then post as plain forms or not at all. settings.js
+// opens this one once the swap has settled.
+func TestPGPSettingsDialogWaitsForHtmxBeforeOpening(t *testing.T) {
+	var html bytes.Buffer
+	data := PGPSettingsData{Account: models.Account{ID: "test-mail", Email: "alex@example.test"}, Mode: "off"}
+	if err := PGPSettingsDialog(data).Render(t.Context(), &html); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(html.String(), "data-templ-default-open") {
+		t.Error("the dialog opens before its forms are bound")
+	}
+}

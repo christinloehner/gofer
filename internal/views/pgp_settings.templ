@@ -33,7 +33,7 @@ func pgpSettingsPath(id string) string {
 
 // PGPSettingsDialog opens the account’s signing settings with a fixed footer.
 templ PGPSettingsDialog(data PGPSettingsData) {
-	@formDialog(pgpDialogID, i18n.T(ctx, "pgp.title"), data.Account.Name, true) {
+	@formDialog(pgpDialogID, i18n.T(ctx, "pgp.title"), data.Account.Name, false) {
 		@PGPSettingsPanel(data)
 		@dataDialogFooter() {
 			@button.Button(button.Props{Variant: button.VariantOutline, Attributes: dialog.CloseFor(pgpDialogID)}) {

@@ -2976,6 +2976,14 @@ document.addEventListener("htmx:afterSettle", function (e) {
   }
 })
 
+// Opens an account's OpenPGP dialog once it has been loaded. Its forms swap
+// only the panel, so it stays open.
+document.addEventListener("htmx:afterSettle", function (e) {
+  if (e.target && e.target.querySelector && e.target.querySelector("#account-pgp-dialog") && window.templ && window.templ.dialog) {
+    setTimeout(function () { window.templ.dialog.open("account-pgp-dialog") }, 20)
+  }
+})
+
 // Opens an account's folders dialog once it has been loaded. Its list loads
 // again after each change made from it, or from the sidebar while it's open.
 document.addEventListener("htmx:afterSettle", function (e) {
