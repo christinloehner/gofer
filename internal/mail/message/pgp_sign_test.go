@@ -156,3 +156,24 @@ func TestPGPSignedMIMERequiresAMessage(t *testing.T) {
 		t.Fatal("a missing message was accepted")
 	}
 }
+
+// Delivery to an mbox puts ">" before a line starting "From ", which would
+// break the signature, so such lines are encoded before signing (RFC 3156).
+func TestPGPSignedMIMEHasNoFromLines(t *testing.T) {
+	const address = "alex@example.test"
+	_, _, private, err := PreparePGPSigningKey("Alex", address, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(private)
+	raw, err := BuildPGPSignedMIME(t.Context(), &OutgoingMessage{FromEmail: address, TextBody: "From Monday on\nFrom Friday on"}, false, private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte("\r\nFrom ")) {
+		t.Fatal("the signed message has a line starting \"From \"")
+	}
+	if !bytes.Contains(raw, []byte("\r\n=46rom Monday on\r\n=46rom Friday on")) {
+		t.Fatal("the lines are not encoded as quoted-printable")
+	}
+}

@@ -119,7 +119,11 @@ func BuildPGPSignedMIME(ctx context.Context, msg *OutgoingMessage, includeBcc bo
 	if err != nil {
 		return nil, err
 	}
-	signature, err := signer.Sign(entity.Bytes(), pgp.Armor)
+	// Mail stored in an mbox gets ">" before a line starting "From ", which
+	// would break the signature (RFC 3156, section 3). Only quoted-printable
+	// text has such lines here, and there "=46" is the same "F".
+	signed := bytes.ReplaceAll(entity.Bytes(), []byte("\r\nFrom "), []byte("\r\n=46rom "))
+	signature, err := signer.Sign(signed, pgp.Armor)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +145,7 @@ func BuildPGPSignedMIME(ctx context.Context, msg *OutgoingMessage, includeBcc bo
 		return nil, err
 	}
 	fmt.Fprintf(&out, "--%s\r\n", boundary)
-	out.Write(entity.Bytes())
+	out.Write(signed)
 	fmt.Fprintf(&out, "\r\n--%s\r\nContent-Type: application/pgp-signature\r\nContent-Description: OpenPGP digital signature\r\n\r\n", boundary)
 	out.WriteString(normalizeMIMEText(string(signature)))
 	fmt.Fprintf(&out, "\r\n--%s--\r\n", boundary)
