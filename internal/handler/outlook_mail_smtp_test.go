@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -41,6 +42,7 @@ type outlookSMTPFixture struct {
 	db         *storage.DB
 	h          *Handler
 	graphSends int
+	graphMIME  []byte
 	smtpCalls  []outlookSMTPCall
 }
 
@@ -70,7 +72,14 @@ func newOutlookSMTPFixture(t *testing.T, scopes string, smtp func() (models.Send
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"access_token":"` + token + `","refresh_token":"refresh-token","token_type":"Bearer","expires_in":3600}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/me/sendMail":
+			raw, err := base64.StdEncoding.DecodeString(readRequestBody(t, r))
+			if err != nil {
+				t.Errorf("decode Graph MIME: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
 			f.graphSends++
+			f.graphMIME = raw
 			w.WriteHeader(http.StatusAccepted)
 		case r.Method == http.MethodGet && r.URL.Path == "/me/messages":
 			w.Header().Set("Content-Type", "application/json")

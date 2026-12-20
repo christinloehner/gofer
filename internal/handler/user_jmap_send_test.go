@@ -189,7 +189,15 @@ func TestUserJMAPDeliveryOutcomes(t *testing.T) {
 			s := &userMailDeliveryScope{runner: &userMailDelivery{h: f.h}, owner: "alice", id: id}
 			if err := f.h.userAccounts.WithUser(t.Context(), "alice", func(local *config.AccountStore, db *storage.DB) error {
 				localHandler := &Handler{db: db, accountStore: local}
-				queued, err := localHandler.queueOutgoingMessage(t.Context(), id, 0, "", msg, time.Now().Add(-time.Minute), false)
+				queueCtx := t.Context()
+				if tc.mode == "accept" {
+					queueCtx = auth.ContextWithUser(queueCtx, &auth.User{ID: "alice"})
+					localHandler.auth = auth.NewManager(&auth.Config{Enabled: true, Mode: auth.ModeManaged}, f.system)
+					if err := installPGPDeliveryTestKey(queueCtx, local, db, "alice", id, msg.FromEmail); err != nil {
+						return err
+					}
+				}
+				queued, err := localHandler.queueOutgoingMessage(queueCtx, id, 0, "", msg, time.Now().Add(-time.Minute), false)
 				if err != nil {
 					return err
 				}
@@ -214,6 +222,10 @@ func TestUserJMAPDeliveryOutcomes(t *testing.T) {
 			stored, err := stdmail.ReadMessage(strings.NewReader(server.uploaded))
 			if err != nil {
 				t.Fatal(err)
+			}
+
+			if tc.mode == "accept" && !strings.HasPrefix(stored.Header.Get("Content-Type"), "multipart/signed;") {
+				t.Fatal("JMAP submission did not receive a signed message")
 			}
 			bcc, err := stored.Header.AddressList("Bcc")
 			if err != nil || len(bcc) != 1 || bcc[0].Address != "hidden@example.test" || bcc[0].Name != "Hidden recipient" {

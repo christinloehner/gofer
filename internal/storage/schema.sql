@@ -2361,4 +2361,21 @@ CREATE TABLE IF NOT EXISTS mcp_oauth_spent_refresh (
 );
 CREATE INDEX IF NOT EXISTS idx_mcp_oauth_spent_refresh_grant ON mcp_oauth_spent_refresh(grant_id);
 
-INSERT OR REPLACE INTO schema_version (version) VALUES (170);
+CREATE TABLE IF NOT EXISTS pgp_signing_settings (
+    account_id TEXT PRIMARY KEY NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    mode TEXT NOT NULL CHECK (mode IN ('off', 'manual', 'always'))
+);
+CREATE TABLE IF NOT EXISTS pgp_draft_signing (
+    message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS pgp_signing_keys (
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    address TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    public_key TEXT NOT NULL,
+    encrypted_key BLOB NOT NULL,
+    publish_status TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (account_id, address)
+);
+
+INSERT OR REPLACE INTO schema_version (version) VALUES (171);

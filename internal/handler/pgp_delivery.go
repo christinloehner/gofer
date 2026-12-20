@@ -1,0 +1,104 @@
+package handler
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"errors"
+	"github.com/cristianadrielbraun/gofer/internal/i18n"
+	"github.com/cristianadrielbraun/gofer/internal/mail"
+	"strings"
+
+	"github.com/cristianadrielbraun/gofer/internal/mail/message"
+	"github.com/cristianadrielbraun/gofer/internal/storage"
+)
+
+var errPGPSigning = errors.New("OpenPGP signing failed for the sender address")
+
+func (h *Handler) buildComposeDelivery(ctx context.Context, account, transport string, msg *message.OutgoingMessage, pinned string) ([]byte, string, error) {
+	mode, err := h.db.PGPSigningMode(ctx, account)
+	if err != nil {
+		return nil, "", fmt.Errorf("load mailbox signing mode: %w", err)
+	}
+	if mode != "always" && !msg.PGPSign && pinned == "" {
+		raw, err := buildOutgoingMIME(transport, msg)
+		return raw, "", err
+	}
+	if h.auth == nil || !h.auth.IsEnabled() || mode == "off" {
+		return nil, "", errPGPSigning
+	}
+	fingerprint, private, err := h.accountStore.PGPSigningMaterial(ctx, h.userID(ctx), account, strings.ToLower(msg.FromEmail))
+	defer clear(private)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: load signing material: %w", errPGPSigning, err)
+	}
+	if pinned != "" && pinned != fingerprint {
+		return nil, "", errPGPSigning
+	}
+	raw, err := message.BuildPGPSignedMIME(ctx, msg, transport != storage.OutgoingTransportSMTP, private)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: prepare signed MIME: %w", errPGPSigning, err)
+	}
+	return raw, fingerprint, nil
+}
+
+func checkQueuedPGP(ctx context.Context, db *storage.DB, send storage.OutgoingSend, snapshot outgoingMessageSnapshot) error {
+	if snapshot.PGPFingerprint == "" {
+		return nil
+	}
+	mode, err := db.PGPSigningMode(ctx, send.AccountID)
+	if err != nil {
+		return fmt.Errorf("read signing mode before delivery: %w", err)
+	}
+	if mode == "off" {
+		return errPGPSigning
+	}
+	key, err := db.PGPSigningCertificate(ctx, send.AccountID, strings.ToLower(send.EnvelopeFrom))
+	if errors.Is(err, sql.ErrNoRows) {
+		return errPGPSigning
+	}
+	if err != nil {
+		return fmt.Errorf("read signing certificate before delivery: %w", err)
+	}
+	if key.Fingerprint != snapshot.PGPFingerprint || !message.PGPSigningCertificateUsable(key.Public, key.Address) {
+		return errPGPSigning
+	}
+	return nil
+}
+
+// finishPGPCheck stops a send before a provider sees it. Storage failures can
+// retry; a missing or unusable key requires the account owner's attention.
+func (s *userMailDeliveryScope) finishPGPCheck(ctx context.Context, send storage.OutgoingSend, failure error) (bool, error) {
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	text := pgpQueueErrorText(ctx, s.owner, failure)
+	event := mail.Event{Type: mail.EventSendResult, UserID: s.owner, AccountID: s.id, Status: storage.OutgoingSendFailed, Error: text, Payload: map[string]any{"send_id": send.ID}}
+	err := s.call(ctx, func(db *storage.DB) error {
+		if !errors.Is(failure, errPGPSigning) && send.AttemptCount < outgoingSendMaxAttempts {
+			delay := outgoingSendRetryDelayWithJitter(send.AttemptCount, s.runner.h.outgoingRandomValue())
+			next := time.Now().Add(delay)
+			event.Status = "retrying"
+			event.Payload["attempt"] = send.AttemptCount
+			event.Payload["next_attempt_at"] = next.Format(time.RFC3339)
+			event.Payload["retry_in_seconds"] = retryInSeconds(delay)
+			return db.FinishOutgoingSendWithRetry(ctx, send.ID, text, next)
+		}
+		return db.FinishOutgoingSendWithError(ctx, send.ID, storage.OutgoingSendFailed, text)
+	})
+	if err != nil {
+		return false, errors.Join(failure, err)
+	}
+	s.runner.h.userIMAP.Events().Publish(event)
+	return true, failure
+}
+
+func pgpQueueErrorText(ctx context.Context, owner string, failure error) string {
+	ctx = i18n.ForUser(ctx, owner)
+	if errors.Is(failure, errPGPSigning) {
+		return i18n.T(ctx, "pgp.sign_failed")
+	}
+	return i18n.T(ctx, "server.error.mailbox_unavailable")
+}

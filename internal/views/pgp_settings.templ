@@ -1,0 +1,200 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+
+	"github.com/cristianadrielbraun/gofer/components/button"
+	"github.com/cristianadrielbraun/gofer/components/dialog"
+	"github.com/cristianadrielbraun/gofer/components/input"
+	"github.com/cristianadrielbraun/gofer/components/label"
+	selectcomp "github.com/cristianadrielbraun/gofer/components/select"
+	"github.com/cristianadrielbraun/gofer/components/textarea"
+	"github.com/cristianadrielbraun/gofer/internal/auth"
+	"github.com/cristianadrielbraun/gofer/internal/i18n"
+	"github.com/cristianadrielbraun/gofer/internal/mail/message"
+	"github.com/cristianadrielbraun/gofer/internal/models"
+	"github.com/cristianadrielbraun/gofer/internal/storage"
+)
+
+// PGPSettingsData contains the public configuration of a mailbox's signing keys.
+type PGPSettingsData struct {
+	Account                models.Account
+	Addresses              []string
+	Keys                   []storage.PGPSigningKey
+	Mode, Error, VerifyURL string
+}
+
+const pgpDialogID = "account-pgp-dialog"
+
+func pgpSettingsPath(id string) string {
+	return "/api/accounts/" + url.PathEscape(id) + "/pgp"
+}
+
+// PGPSettingsDialog opens the account’s signing settings with a fixed footer.
+templ PGPSettingsDialog(data PGPSettingsData) {
+	@formDialog(pgpDialogID, i18n.T(ctx, "pgp.title"), data.Account.Name, true) {
+		@PGPSettingsPanel(data)
+		@dataDialogFooter() {
+			@button.Button(button.Props{Variant: button.VariantOutline, Attributes: dialog.CloseFor(pgpDialogID)}) {
+				{ i18n.T(ctx, "common.close") }
+			}
+		}
+	}
+}
+
+// PGPSettingsPanel is the scrollable part replaced after a settings change.
+templ PGPSettingsPanel(data PGPSettingsData) {
+	<div id="account-pgp-panel" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+		@dataDialogScroll("space-y-5 pb-2") {
+			if data.Error != "" {
+				<p role="alert" class="text-sm text-destructive">{ i18n.T(ctx, data.Error) }</p>
+			}
+			if data.VerifyURL != "" {
+				@button.Button(button.Props{Href: data.VerifyURL, Variant: button.VariantOutline}) {
+					{ i18n.T(ctx, "pgp.verify") }
+				}
+			}
+			<div class="settings-card space-y-5 rounded-lg border bg-card p-6">
+				<div>
+					<h3 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "pgp.title") }</h3>
+					<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "pgp.custody") }</p>
+				</div>
+				<div class="settings-row flex flex-col gap-4 border-t border-border/60 pt-5 sm:flex-row sm:items-center sm:justify-between">
+					<div class="min-w-0">
+						<h4 id="pgp-mode-label" class="text-sm font-medium text-foreground">{ i18n.T(ctx, "pgp.mode") }</h4>
+						<p id="pgp-mode-help" class="mt-1 text-xs text-muted-foreground">{ i18n.T(ctx, "pgp.mode_help") }</p>
+					</div>
+					<div class="w-full shrink-0 sm:w-44">
+						if data.VerifyURL == "" {
+							<form method="post" action={ pgpSettingsPath(data.Account.ID) } hx-post={ pgpSettingsPath(data.Account.ID) } hx-target="#account-pgp-panel" hx-swap="outerHTML" hx-trigger="change">
+								@pgpCSRF(data.Account.ID)
+								<input type="hidden" name="pgp_action" value="mode"/>
+								@selectcomp.Select(selectcomp.Props{Class: "settings-select", Name: "pgp_mode", DefaultValue: data.Mode}) {
+									@selectcomp.Trigger(selectcomp.TriggerProps{Class: "bg-background", DescribedBy: "pgp-mode-help", Attributes: templ.Attributes{"aria-labelledby": "pgp-mode-label"}}) {
+										@selectcomp.Value() { { i18n.T(ctx, "pgp.mode_" + data.Mode) } }
+									}
+									@selectcomp.Content(selectcomp.ContentProps{Class: "mobile-sheet settings-select-menu"}) {
+										for _, mode := range []string{"off", "manual", "always"} {
+											@selectcomp.Item(selectcomp.ItemProps{Value: mode}) { { i18n.T(ctx, "pgp.mode_" + mode) } }
+										}
+									}
+								}
+							</form>
+						} else {
+							<p class="text-xs">{ i18n.T(ctx, "pgp.mode_" + data.Mode) }</p>
+						}
+					</div>
+				</div>
+			</div>
+			for index, key := range data.Keys {
+				@pgpKeyCard(data, key, index)
+			}
+			for index, address := range data.Addresses {
+				if data.VerifyURL == "" && !pgpHasKey(data.Keys, address) {
+					@pgpAddKeyCard(data.Account.ID, address, index)
+				}
+			}
+		}
+	</div>
+}
+
+templ pgpKeyCard(data PGPSettingsData, key storage.PGPSigningKey, index int) {
+	<div class="settings-card space-y-5 rounded-lg border bg-card p-6">
+		<h3 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "pgp.public_key") }</h3>
+		<div class="settings-row flex flex-col gap-4 border-t border-border/60 pt-5 sm:flex-row sm:justify-between">
+			<div class="min-w-0">
+				<h4 class="break-all text-sm font-medium text-foreground">{ key.Address }</h4>
+				<code class="mt-1 block break-all text-xs text-muted-foreground">{ key.Fingerprint }</code>
+				if !message.PGPSigningCertificateUsable(key.Public, key.Address) {
+					<p class="text-xs text-destructive">{ i18n.T(ctx, "pgp.key_unusable") }</p>
+				}
+				if key.Status == "published" {
+					<p role="status" class="text-xs">{ i18n.T(ctx, "pgp.published") }</p>
+				} else if key.Status == "pending" {
+					<p role="status" class="text-xs">{ i18n.T(ctx, "pgp.verify_sent") }</p>
+				}
+			</div>
+			<div class="flex w-full shrink-0 flex-col gap-2 sm:w-44">
+				@button.Button(button.Props{Href: pgpSettingsPath(data.Account.ID) + "/public?" + url.Values{"address": {key.Address}, "fingerprint": {key.Fingerprint}}.Encode(), Variant: button.VariantOutline, Size: button.SizeSm, Class: "h-auto min-h-7 whitespace-normal break-words py-1 text-center"}) {
+					{ i18n.T(ctx, "pgp.download") }
+				}
+				if data.VerifyURL == "" {
+					@pgpKeyAction(data.Account.ID, key, index, "publish")
+					@pgpKeyAction(data.Account.ID, key, index, "remove")
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ pgpKeyAction(account string, key storage.PGPSigningKey, index int, action string) {
+	{{ id := "pgp-" + action + "-" + strconv.Itoa(index) }}
+	{{ title := i18n.T(ctx, "pgp." + action) }}
+	@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Class: "h-auto min-h-7 whitespace-normal break-words py-1 text-center", Attributes: dialog.TriggerFor(id)}) {
+		{ title }
+	}
+	@formDialog(id, title, key.Address, false) {
+		<form method="post" action={ pgpSettingsPath(account) } hx-post={ pgpSettingsPath(account) } hx-target="#account-pgp-panel" hx-swap="outerHTML" class={ dataDialogFormClass }>
+			@pgpCSRF(account)
+			<input type="hidden" name="pgp_action" value={ action }/>
+			<input type="hidden" name="pgp_address" value={ key.Address }/>
+			<input type="hidden" name="pgp_fingerprint" value={ key.Fingerprint }/>
+			@dataDialogScroll("space-y-2 pb-2") {
+				<p class="text-sm">{ i18n.T(ctx, "pgp." + action + "_confirm") }</p>
+				<code class="block break-all text-xs text-muted-foreground">{ key.Fingerprint }</code>
+			}
+			@formDialogFooter(id, title, action == "remove")
+		</form>
+	}
+}
+
+func pgpHasKey(keys []storage.PGPSigningKey, address string) bool {
+	for _, key := range keys {
+		if key.Address == address {
+			return true
+		}
+	}
+	return false
+}
+
+templ pgpAddKeyCard(account, address string, index int) {
+	{{ id := "pgp-import-" + strconv.Itoa(index) }}
+	<div class="settings-card space-y-5 rounded-lg border bg-card p-6">
+		<h3 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "pgp.add_key") }</h3>
+		<div class="settings-row flex flex-col gap-4 border-t border-border/60 pt-5 sm:flex-row sm:justify-between">
+			<h4 class="min-w-0 break-all text-sm font-medium text-foreground">{ address }</h4>
+			<div class="flex w-full shrink-0 flex-col gap-2 sm:w-44">
+				<form method="post" action={ pgpSettingsPath(account) } hx-post={ pgpSettingsPath(account) } hx-target="#account-pgp-panel" hx-swap="outerHTML">
+					@pgpCSRF(account)
+					<input type="hidden" name="pgp_action" value="generate"/>
+					<input type="hidden" name="pgp_address" value={ address }/>
+					@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm, Class: "h-auto min-h-7 w-full whitespace-normal break-words py-1 text-center"}) {
+						{ i18n.T(ctx, "pgp.generate") }
+					}
+				</form>
+				@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Class: "h-auto min-h-7 whitespace-normal break-words py-1 text-center", Attributes: dialog.TriggerFor(id)}) {
+					{ i18n.T(ctx, "pgp.import") }
+				}
+			</div>
+		</div>
+		@formDialog(id, i18n.T(ctx, "pgp.import"), address, false) {
+			<form method="post" action={ pgpSettingsPath(account) } hx-post={ pgpSettingsPath(account) } hx-target="#account-pgp-panel" hx-swap="outerHTML" class={ dataDialogFormClass }>
+				@pgpCSRF(account)
+				<input type="hidden" name="pgp_action" value="import"/>
+				<input type="hidden" name="pgp_address" value={ address }/>
+				@dataDialogScroll("space-y-3 pb-2") {
+					@label.Label(label.Props{For: id + "-private"}) { { i18n.T(ctx, "pgp.private") } }
+					@textarea.Textarea(textarea.Props{ID: id + "-private", Name: "pgp_private", Rows: 4, Attributes: templ.Attributes{"required": true, "spellcheck": "false", "autocomplete": "off"}})
+					@label.Label(label.Props{For: id + "-passphrase"}) { { i18n.T(ctx, "pgp.passphrase") } }
+					@input.Input(input.Props{ID: id + "-passphrase", Name: "pgp_passphrase", Type: input.TypePassword, Attributes: templ.Attributes{"autocomplete": "off"}})
+				}
+				@formDialogFooter(id, i18n.T(ctx, "pgp.import"), false)
+			</form>
+		}
+	</div>
+}
+
+templ pgpCSRF(account string) {
+	<input type="hidden" name={ auth.CSRFFormFieldName } value={ auth.CSRFToken(ctx, "POST", pgpSettingsPath(account)) }/>
+}

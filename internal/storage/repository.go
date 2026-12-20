@@ -1224,6 +1224,7 @@ type Recipient struct {
 }
 
 type DraftMessageInput struct {
+	PGPSign           bool
 	AccountID         string
 	FolderID          string
 	InternetMessageID string
@@ -1468,6 +1469,16 @@ func (db *DB) saveDraftMessageTx(ctx context.Context, tx *sql.Tx, draft DraftMes
 	for _, r := range draft.BCCRecipients {
 		if err := insertRecipient("bcc", r); err != nil {
 			return 0, fmt.Errorf("insert draft bcc: %w", err)
+		}
+	}
+
+	if draft.PGPSign {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO pgp_draft_signing VALUES (?)`, msgID); err != nil {
+			return 0, err
+		}
+	} else if !draft.RefuseWaitingSend {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM pgp_draft_signing WHERE message_id=?`, msgID); err != nil {
+			return 0, err
 		}
 	}
 

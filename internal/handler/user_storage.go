@@ -349,6 +349,7 @@ func (h *Handler) RegisterUserStorageRoutes(ctx context.Context, mux *http.Serve
 	private("GET /api/accounts/{id}/mailbox-size", routed.handleMailboxSize)
 	if option.Accounts != nil {
 		routed.registerUserSignatures(private)
+		routed.registerPGPSettings(private)
 		routed.registerProfileTransferRoutes(private)
 		if option.IMAP != nil {
 			routed.StartMailExports(ctx)

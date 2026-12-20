@@ -171,7 +171,7 @@ func (h *Handler) saveUserComposeDraft(ctx context.Context, r *http.Request) (co
 		}
 	}()
 	previousDraft, _ := h.db.GetDraftProviderInfoInternal(ctx, accountID, draftID)
-	draft := storage.DraftMessageInput{AccountID: accountID, FolderID: folder, InternetMessageID: draftID, InReplyTo: msg.InReplyTo, References: msg.References, Subject: msg.Subject, FromName: msg.FromName, FromEmail: msg.FromEmail, Snippet: sentSnippet(body, msg.Subject), ToRecipients: draftRecipients(to), CCRecipients: draftRecipients(cc), BCCRecipients: draftRecipients(bcc), Date: msg.Date, RefuseWaitingSend: mcpDraftSave(ctx)}
+	draft := storage.DraftMessageInput{PGPSign: r.FormValue("pgp_sign") == "1", AccountID: accountID, FolderID: folder, InternetMessageID: draftID, InReplyTo: msg.InReplyTo, References: msg.References, Subject: msg.Subject, FromName: msg.FromName, FromEmail: msg.FromEmail, Snippet: sentSnippet(body, msg.Subject), ToRecipients: draftRecipients(to), CCRecipients: draftRecipients(cc), BCCRecipients: draftRecipients(bcc), Date: msg.Date, RefuseWaitingSend: mcpDraftSave(ctx)}
 	id, err := h.db.PublishDraft(ctx, draft, func(id int64) (storage.DraftPublication, error) {
 		stagedID = id
 		c := storage.DraftPublication{}
@@ -240,11 +240,13 @@ func (h *Handler) saveUserComposeDraft(ctx context.Context, r *http.Request) (co
 				return c, fmt.Errorf("queued draft needs a recipient")
 			}
 			transport := outgoingTransportForMessage(cfg, &delivery)
-			mime, err := buildOutgoingMIME(transport, &delivery)
+			delivery.PGPSign = draft.PGPSign
+			mime, fingerprint, err := h.buildComposeDelivery(ctx, accountID, transport, &delivery, previous.PGPFingerprint)
 			if err != nil {
 				return c, err
 			}
 			waiting := snapshotOutgoingMessage(&delivery)
+			waiting.PGPFingerprint = fingerprint
 			if c.ProviderSync != nil {
 				waiting.DraftRevision = revision
 			}
@@ -256,6 +258,9 @@ func (h *Handler) saveUserComposeDraft(ctx context.Context, r *http.Request) (co
 		}
 		return c, nil
 	})
+	if errors.Is(err, errPGPSigning) {
+		return fail(http.StatusUnprocessableEntity, i18n.T(ctx, "pgp.sign_failed"))
+	}
 	if refused := composeDraftWaitingError(err); refused != nil {
 		return composeDraftSaveResult{}, refused
 	}
@@ -266,7 +271,7 @@ func (h *Handler) saveUserComposeDraft(ctx context.Context, r *http.Request) (co
 	success = true
 	h.moveDraftOutOfOldFolder(ctx, account, draftID, id, previousDraft, folder)
 	h.publishMutation(accountID, folder)
-	return composeDraftSaveResult{AccountID: accountID, DraftID: draftID, MessageID: id, DraftFolderID: folder, Sender: &sender}, nil
+	return composeDraftSaveResult{AccountID: accountID, DraftID: draftID, MessageID: id, DraftFolderID: folder, Sender: &sender, PGPSign: draft.PGPSign}, nil
 }
 
 func (h *Handler) handleUserDiscardDraft(w http.ResponseWriter, r *http.Request) {

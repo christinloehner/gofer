@@ -19703,6 +19703,7 @@ function syncComposeAccountItems(scope, accountId, identityId) {
   if (!scope || !accountId) return
   identityId = identityId || ""
   var form = document.getElementById(scope === "pane" ? "compose-pane-form" : "compose-form")
+  updateComposePGPMode(form, accountId)
   var oneTime = composeOneTimeActive(form)
   var items = document.querySelectorAll('[data-compose-account-scope="' + scope + '"][data-compose-account-item]')
   for (var i = 0; i < items.length; i++) {
@@ -19711,6 +19712,28 @@ function syncComposeAccountItems(scope, accountId, identityId) {
   }
   var oneTimeItems = document.querySelectorAll('[data-compose-account-scope="' + scope + '"][data-compose-one-time-item]')
   for (var j = 0; j < oneTimeItems.length; j++) oneTimeItems[j].dataset.composeAccountSelected = oneTime ? "true" : "false"
+}
+
+function updateComposePGPMode(form, accountId) {
+  var row = form && form.querySelector("[data-compose-pgp-signing]")
+  if (!row || row.dataset.pgpAccount === accountId) return
+  row.dataset.pgpAccount = accountId
+  var request = {}
+  row.pgpModeRequest = request
+  function display(mode) {
+    if (row.pgpModeRequest !== request) return
+    var manual = row.querySelector("[data-compose-pgp-manual]")
+    var always = row.querySelector("[data-compose-pgp-always]")
+    var requested = row.querySelector('input[name="pgp_sign"]').checked
+    manual.hidden = mode !== "manual" && !(requested && mode !== "always")
+    always.hidden = mode !== "always"
+    row.hidden = manual.hidden && always.hidden
+  }
+  display("")
+  fetch("/api/accounts/" + encodeURIComponent(accountId) + "/pgp/mode")
+    .then(function (response) { return response.ok ? response.json() : {} })
+    .then(function (result) { display(result.mode) })
+    .catch(function () { delete row.dataset.pgpAccount })
 }
 
 // _composeEaseHeight runs change, which may show, hide or refill el, and
@@ -19839,6 +19862,7 @@ function deactivateComposeOneTimeFrom(form, animate) {
 // sends while the row is off, as they empty only once it has closed.
 var _composeOneTimeFieldNames = { one_time_from: true, from_name: true, from_email: true, send_via: true }
 function _composeSkipsField(form, input) {
+  if (input.name === "pgp_sign") return !input.checked
   return !!_composeOneTimeFieldNames[input.name] && !composeOneTimeActive(form)
 }
 
@@ -20043,6 +20067,14 @@ function resetComposeForm(fromPane, skipCleanup) {
   if (!skipCleanup) cleanupComposeStagedUploads(form)
   var fields = form.querySelectorAll('input[name="to"], input[name="cc"], input[name="bcc"], input[name="subject"], input[name="draft_id"], input[name="source_email_id"], input[name="in_reply_to"], input[name="references"], textarea[name="body"], textarea[name="html_body"]')
   for (var i = 0; i < fields.length; i++) fields[i].value = ""
+  var pgpRow = form.querySelector("[data-compose-pgp-signing]")
+  if (pgpRow) delete pgpRow.dataset.pgpAccount
+  var pgp = form.querySelector('input[name="pgp_sign"]')
+  if (pgp && pgp.checked) {
+    pgp.checked = false
+    pgp.dispatchEvent(new Event("change", { bubbles: true }))
+  }
+
   var modeField = form.querySelector('input[name="compose_mode"]')
   if (modeField) modeField.value = "new"
   _applyComposeFormat(form, composeDefaultFormat())
@@ -25291,6 +25323,7 @@ function _composeValsFromDraft(draft) {
     from_email: oneTime ? oneTime.email || "" : "",
     send_via: oneTime ? oneTime.send_via || "" : "",
     draft_id: draft.draft_id || "",
+    pgp_sign: draft.pgp_sign ? "1" : "",
     source_email_id: "",
     to: draft.to || "",
     cc: draft.cc || "",
@@ -29465,6 +29498,11 @@ function _writeComposeFormValues(form, vals, prefix) {
   if (!form || !vals) return
   var inputs = form.querySelectorAll("input, textarea")
   for (var i = 0; inputs && i < inputs.length; i++) {
+    if (inputs[i].name === "pgp_sign") {
+      inputs[i].checked = vals.pgp_sign === "1"
+      inputs[i].dispatchEvent(new Event("change", { bubbles: true }))
+      continue
+    }
     if (inputs[i].name && vals[inputs[i].name] !== undefined) {
       inputs[i].value = vals[inputs[i].name]
     }

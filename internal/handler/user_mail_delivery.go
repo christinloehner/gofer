@@ -127,6 +127,7 @@ func (q *userMailDelivery) Run(ctx context.Context, owner, id string, providerMa
 func (s *userMailDeliveryScope) send(ctx context.Context) (bool, error) {
 	var claimed []storage.OutgoingSend
 	var calendarReply, mailboxOff bool
+	var signingFailure error
 	if err := s.call(ctx, func(db *storage.DB) error {
 		var err error
 		claimed, err = db.ClaimDueOutgoingSendsForAccount(ctx, s.id, time.Now(), 1)
@@ -139,6 +140,14 @@ func (s *userMailDeliveryScope) send(ctx context.Context) (bool, error) {
 					err = db.FinishOutgoingSendWithError(ctx, claimed[0].ID, storage.OutgoingSendFailed, errComposeSharedMailboxOff.Error())
 				}
 				return err
+			}
+
+			var snapshot outgoingMessageSnapshot
+			if json.Unmarshal(claimed[0].MessageJSON, &snapshot) == nil {
+				signingFailure = checkQueuedPGP(ctx, db, claimed[0], snapshot)
+				if signingFailure != nil {
+					return nil
+				}
 			}
 			_, replyErr := db.CalendarReplyForSend(ctx, claimed[0].ID)
 			calendarReply = replyErr == nil
@@ -157,6 +166,10 @@ func (s *userMailDeliveryScope) send(ctx context.Context) (bool, error) {
 	if mailboxOff {
 		s.runner.h.userIMAP.Events().Publish(mail.Event{Type: mail.EventSendResult, UserID: s.owner, AccountID: s.id, Status: storage.OutgoingSendFailed, Error: errComposeSharedMailboxOff.Error(), Payload: map[string]any{"send_id": send.ID}})
 		return true, nil
+	}
+
+	if signingFailure != nil {
+		return s.finishPGPCheck(ctx, send, signingFailure)
 	}
 	if calendarReply {
 		return s.sendCalendarReply(ctx, send)

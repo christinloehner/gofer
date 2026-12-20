@@ -56,6 +56,7 @@ type outgoingMessageSnapshot struct {
 	MessageID            string                        `json:"message_id"`
 	Date                 time.Time                     `json:"date"`
 	Attachments          []outgoingAttachmentSnapshot  `json:"attachments,omitempty"`
+	PGPFingerprint       string                        `json:"pgp_fingerprint,omitempty"`
 	IdentityID           string                        `json:"identity_id,omitempty"`
 	// IdentitySMTP sends the message through the identity's own server.
 	IdentitySMTP bool `json:"identity_smtp,omitempty"`
@@ -217,11 +218,12 @@ func (h *Handler) queueOutgoingMessage(ctx context.Context, accountID string, lo
 		return storage.OutgoingSend{}, fmt.Errorf("account not found")
 	}
 	transport := outgoingTransportForMessage(cfg, msg)
-	raw, err := buildOutgoingMIME(transport, msg)
+	raw, fingerprint, err := h.buildComposeDelivery(ctx, accountID, transport, msg, "")
 	if err != nil {
 		return storage.OutgoingSend{}, fmt.Errorf("build outgoing message: %w", err)
 	}
 	snapshot := snapshotOutgoingMessage(msg)
+	snapshot.PGPFingerprint = fingerprint
 	if localMessageID > 0 && strings.TrimSpace(draftID) != "" {
 		if snapshot.DraftRevision, err = h.db.UserProviderDraftLocalRevision(ctx, accountID, strings.TrimSpace(draftID)); err != nil {
 			return storage.OutgoingSend{}, err
@@ -362,6 +364,24 @@ func (h *Handler) deliverOutgoingSend(parent context.Context, send storage.Outgo
 		h.finishOutgoingSend(send, storage.OutgoingSendFailed, fmt.Errorf("decode outgoing message: %w", err))
 		return
 	}
+	if err := checkQueuedPGP(parent, h.db, send, snapshot); err != nil {
+		if parent.Err() != nil {
+			return
+		}
+		owner, lookupErr := h.db.GetAccountUserID(parent, send.AccountID)
+		if lookupErr != nil {
+			log.Printf("outgoing-send: identify mailbox owner for send %s: %v", send.ID, lookupErr)
+		}
+		text := errors.New(pgpQueueErrorText(parent, owner, err))
+		if !errors.Is(err, errPGPSigning) && send.AttemptCount < outgoingSendMaxAttempts {
+			log.Printf("outgoing-send: check signing key for send %s: %v", send.ID, err)
+			h.finishOutgoingSendRetry(send, text)
+		} else {
+			h.finishOutgoingSend(send, storage.OutgoingSendFailed, text)
+		}
+		return
+	}
+
 	msg := snapshot.outgoingMessage()
 	cfg, err := h.accountStore.GetConfig(parent, send.AccountID)
 	if err != nil {
@@ -1078,6 +1098,7 @@ func (h *Handler) refreshPendingOutgoingSend(ctx context.Context, saved composeD
 	// A retry must keep the same delivery identity. The draft contents can
 	// change while it is waiting, but changing Message-ID would make the next
 	// attempt look like a different message to the provider.
+	msg.PGPSign = saved.PGPSign
 	var snapshot outgoingMessageSnapshot
 	if err := json.Unmarshal(existing.MessageJSON, &snapshot); err == nil {
 		if strings.TrimSpace(snapshot.MessageID) != "" {
@@ -1092,11 +1113,13 @@ func (h *Handler) refreshPendingOutgoingSend(ctx context.Context, saved composeD
 		return fmt.Errorf("account not found")
 	}
 	transport := outgoingTransportForMessage(cfg, msg)
-	raw, err := buildOutgoingMIME(transport, msg)
+	raw, fingerprint, err := h.buildComposeDelivery(ctx, saved.AccountID, transport, msg, snapshot.PGPFingerprint)
 	if err != nil {
 		return fmt.Errorf("build outgoing message: %w", err)
 	}
-	snapshotJSON, err := json.Marshal(snapshotOutgoingMessage(msg))
+	waiting := snapshotOutgoingMessage(msg)
+	waiting.PGPFingerprint = fingerprint
+	snapshotJSON, err := json.Marshal(waiting)
 	if err != nil {
 		return fmt.Errorf("encode outgoing message: %w", err)
 	}

@@ -637,6 +637,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/accounts/{id}/signatures", h.handleAccountSignatures)
 	mux.HandleFunc("GET /api/accounts/{id}/signatures/manage", h.handleManageAccountSignatures)
 	mux.HandleFunc("POST /api/accounts/{id}/signature-settings", h.handleSaveAccountSignatureSettings)
+	h.registerPGPSettings(func(pattern string, handler http.HandlerFunc) { mux.HandleFunc(pattern, handler) })
 	mux.HandleFunc("GET /api/accounts/{id}/identities/manage", h.handleManageAccountIdentities)
 	mux.HandleFunc("GET /api/accounts/{id}/identities/panel", h.handleAccountIdentitiesPanel)
 	mux.HandleFunc("POST /api/accounts/{id}/identities", h.handleSaveAccountIdentity)
@@ -6066,6 +6067,7 @@ func writeComposeRequestError(w http.ResponseWriter, r *http.Request, err *compo
 }
 
 type composeDraftSaveResult struct {
+	PGPSign       bool
 	AccountID     string
 	DraftID       string
 	MessageID     int64
@@ -6138,6 +6140,7 @@ func (h *Handler) saveComposeDraftFromForm(ctx context.Context, r *http.Request)
 	bccAddrs := message.ParseDraftAddressList(r.FormValue("bcc"))
 	previousDraft, _ := h.db.GetDraftProviderInfoInternal(ctx, accountID, draftID)
 	msgID, err := h.db.SaveDraftMessage(ctx, storage.DraftMessageInput{
+		PGPSign:           r.FormValue("pgp_sign") == "1",
 		AccountID:         accountID,
 		FolderID:          draftFolderID,
 		InternetMessageID: draftID,
@@ -6219,7 +6222,7 @@ func (h *Handler) saveComposeDraftFromForm(ctx context.Context, r *http.Request)
 	}
 	h.publishMutation(accountID, draftFolderID)
 
-	return composeDraftSaveResult{AccountID: accountID, DraftID: draftID, MessageID: msgID, DraftFolderID: draftFolderID, Sender: &sender}, nil
+	return composeDraftSaveResult{AccountID: accountID, DraftID: draftID, MessageID: msgID, DraftFolderID: draftFolderID, Sender: &sender, PGPSign: r.FormValue("pgp_sign") == "1"}, nil
 }
 
 func (h *Handler) handleDiscardComposeDraft(w http.ResponseWriter, r *http.Request) {
@@ -6706,6 +6709,12 @@ func (h *Handler) handleGetDraft(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	pgpSign, err := h.db.DraftPGPSign(r.Context(), email.ID)
+	if err != nil {
+		http.Error(w, i18n.T(r.Context(), "js.compose.draft.load_failed"), http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"account_id":    email.AccountID,
@@ -6720,6 +6729,7 @@ func (h *Handler) handleGetDraft(w http.ResponseWriter, r *http.Request) {
 		"html_body":     email.HTMLBody,
 		// A draft written in Markdown opens in Markdown again.
 		"compose_format": composeDraftFormat(email.TextBody, email.HTMLBody),
+		"pgp_sign":       pgpSign,
 		"in_reply_to":    email.InReplyTo,
 		"references":     email.References,
 		"attachments":    attachments,
@@ -6872,7 +6882,12 @@ func (h *Handler) handleCompose(w http.ResponseWriter, r *http.Request) {
 	if draftID != "" {
 		localDraftMessageID, _ = h.db.GetMessageLocalIDByInternetIDInternal(ctx, accountID, draftID)
 	}
+	msg.PGPSign = r.FormValue("pgp_sign") == "1"
 	queued, err := h.queueOutgoingMessage(ctx, accountID, localDraftMessageID, draftID, msg, time.Now().UTC(), false)
+	if errors.Is(err, errPGPSigning) {
+		writeComposeJSONError(w, r, http.StatusUnprocessableEntity, i18n.T(r.Context(), "pgp.sign_failed"))
+		return
+	}
 	if err != nil {
 		writeComposeJSONError(w, r, http.StatusInternalServerError, "failed to queue message")
 		return
@@ -6930,7 +6945,12 @@ func (h *Handler) handleComposeSchedule(w http.ResponseWriter, r *http.Request) 
 		// The form says how to send it, which the draft alone can't.
 		saved.Sender.apply(msg)
 	}
+	msg.PGPSign = r.FormValue("pgp_sign") == "1"
 	scheduled, err := h.queueOutgoingMessage(r.Context(), saved.AccountID, saved.MessageID, saved.DraftID, msg, scheduledFor, true)
+	if errors.Is(err, errPGPSigning) {
+		writeComposeJSONError(w, r, http.StatusUnprocessableEntity, i18n.T(r.Context(), "pgp.sign_failed"))
+		return
+	}
 	if err != nil {
 		writeComposeJSONError(w, r, http.StatusInternalServerError, "failed to schedule message")
 		return

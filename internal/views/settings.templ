@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/cristianadrielbraun/gofer/internal/i18n"
+	"github.com/cristianadrielbraun/gofer/internal/auth"
 	"github.com/cristianadrielbraun/gofer/internal/googlefonts"
 	"github.com/cristianadrielbraun/gofer/internal/textweight"
 	"github.com/cristianadrielbraun/gofer/internal/buildinfo"
@@ -2629,6 +2630,20 @@ templ SettingsAccountActionsMenu(account models.Account) {
 					}) {
 						@icon.AtSign(icon.Props{Class: "size-3.5"})
 						{ i18n.T(ctx, "settings.account.identities") }
+					}
+					if auth.InstanceMode(ctx) != auth.ModeOpen && account.SupportsPGPSigning() {
+						@dropdownmenu.Item(dropdownmenu.ItemProps{
+							Class: "justify-start gap-2",
+							Attributes: templ.Attributes{
+								"type": "button",
+								"hx-get": pgpSettingsPath(account.ID),
+								"hx-target": "#edit-account-container",
+								"hx-swap": "innerHTML",
+							},
+						}) {
+							@icon.KeyRound(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "pgp.title") }
+						}
 					}
 					@dropdownmenu.Item(dropdownmenu.ItemProps{
 						Class: "justify-start gap-2",

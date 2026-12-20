@@ -59,7 +59,7 @@ func securityVerificationReturnTo(value string) string {
 		return ""
 	}
 	switch parsed.Path {
-	case mcpSettingsPath:
+	case mcpSettingsPath, "/settings/accounts":
 		if parsed.RawQuery == "" {
 			return parsed.Path
 		}

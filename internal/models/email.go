@@ -75,6 +75,16 @@ type Account struct {
 }
 
 // FromName is the name the account's own address sends under.
+// SupportsPGPSigning reports whether the account can send MIME mail.
+func (a Account) SupportsPGPSigning() bool {
+	switch a.Provider {
+	case "imap", "jmap", "gmail", "outlook":
+		return true
+	default:
+		return false
+	}
+}
+
 func (a Account) FromName() string {
 	if name := strings.TrimSpace(a.SenderName); name != "" {
 		return name
