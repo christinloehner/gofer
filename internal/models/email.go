@@ -74,7 +74,6 @@ type Account struct {
 	CalendarCreateNeedsReconnect bool
 }
 
-// FromName is the name the account's own address sends under.
 // SupportsPGPSigning reports whether the account can send MIME mail.
 func (a Account) SupportsPGPSigning() bool {
 	switch a.Provider {
@@ -85,6 +84,7 @@ func (a Account) SupportsPGPSigning() bool {
 	}
 }
 
+// FromName is the name the account's own address sends under.
 func (a Account) FromName() string {
 	if name := strings.TrimSpace(a.SenderName); name != "" {
 		return name
