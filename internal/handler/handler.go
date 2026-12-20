@@ -6023,6 +6023,10 @@ func (h *Handler) handleComposeDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.refreshPendingOutgoingSend(ctx, saved); err != nil {
+		if errors.Is(err, errPGPSigning) {
+			writeComposeJSONError(w, r, http.StatusUnprocessableEntity, i18n.T(ctx, pgpFailureKey(err)))
+			return
+		}
 		writeComposeJSONError(w, r, http.StatusInternalServerError, "failed to update queued message")
 		return
 	}
@@ -6948,6 +6952,7 @@ func (h *Handler) handleComposeSchedule(w http.ResponseWriter, r *http.Request) 
 	msg.PGPSign = r.FormValue("pgp_sign") == "1"
 	scheduled, err := h.queueOutgoingMessage(r.Context(), saved.AccountID, saved.MessageID, saved.DraftID, msg, scheduledFor, true)
 	if errors.Is(err, errPGPSigning) {
+		h.failWaitingUnsignable(r.Context(), saved, err)
 		writeComposeJSONError(w, r, http.StatusUnprocessableEntity, i18n.T(r.Context(), pgpFailureKey(err)))
 		return
 	}

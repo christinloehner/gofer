@@ -8933,6 +8933,7 @@
   "pgp.add_failed": "No se pudo guardar la clave. Elimina la clave existente de esta dirección antes de añadir otra.",
   "pgp.action_failed": "No se completó la acción OpenPGP.",
   "pgp.sign_failed": "No se pudo firmar el mensaje. Comprueba la clave y el modo de firma del remitente.",
+  "pgp.queued_unsigned": "Esta cuenta ahora firma siempre, pero este mensaje se programó sin firma y no se ha enviado. Ábrelo y envíalo de nuevo.",
   "pgp.verify": "Verifica tu identidad para gestionar las claves OpenPGP",
   "pgp.compose_always": "Este mensaje se firmará con OpenPGP.",
   "pgp.key_unusable": "Esta clave ya no se puede usar para firmar con esta dirección.",

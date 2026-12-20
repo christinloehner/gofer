@@ -3,14 +3,14 @@ package handler
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"log"
+	"strings"
 	"time"
 
-	"errors"
 	"github.com/cristianadrielbraun/gofer/internal/i18n"
 	"github.com/cristianadrielbraun/gofer/internal/mail"
-	"strings"
-
 	"github.com/cristianadrielbraun/gofer/internal/mail/message"
 	"github.com/cristianadrielbraun/gofer/internal/storage"
 )
@@ -20,10 +20,17 @@ var errPGPSigning = errors.New("OpenPGP signing failed for the sender address")
 // errPGPAISigning is the refusal of a mailbox that doesn't let AI access sign.
 var errPGPAISigning = fmt.Errorf("%w: AI access may not sign", errPGPSigning)
 
+// errPGPQueuedUnsigned stops a message that was queued unsigned in a mailbox
+// that has since been set to always sign.
+var errPGPQueuedUnsigned = fmt.Errorf("%w: queued unsigned", errPGPSigning)
+
 // pgpFailureKey names the text that explains a signing failure.
 func pgpFailureKey(err error) string {
 	if errors.Is(err, errPGPAISigning) {
 		return "pgp.ai_sign_refused"
+	}
+	if errors.Is(err, errPGPQueuedUnsigned) {
+		return "pgp.queued_unsigned"
 	}
 	return "pgp.sign_failed"
 }
@@ -75,12 +82,19 @@ func (h *Handler) buildComposeDelivery(ctx context.Context, account, transport s
 }
 
 func checkQueuedPGP(ctx context.Context, db *storage.DB, send storage.OutgoingSend, snapshot outgoingMessageSnapshot) error {
-	if snapshot.PGPFingerprint == "" {
+	// Calendar mail is never signed.
+	if snapshot.CalendarReply != "" || snapshot.CalendarNotification != nil || snapshot.CalendarForward != "" {
 		return nil
 	}
 	mode, err := db.PGPSigningMode(ctx, send.AccountID)
 	if err != nil {
 		return fmt.Errorf("read signing mode before delivery: %w", err)
+	}
+	if snapshot.PGPFingerprint == "" {
+		if mode == "always" {
+			return errPGPQueuedUnsigned
+		}
+		return nil
 	}
 	if mode == "off" {
 		return errPGPSigning
@@ -105,6 +119,25 @@ func checkQueuedPGP(ctx context.Context, db *storage.DB, send storage.OutgoingSe
 		return errPGPSigning
 	}
 	return nil
+}
+
+// failWaitingUnsignable stops the send waiting for a draft whose new version
+// couldn't be signed, so the earlier, unsigned one isn't sent in its place.
+// With a database per user the whole save is refused instead, and a refusal
+// of AI access leaves alone what the user queued.
+func (h *Handler) failWaitingUnsignable(ctx context.Context, saved composeDraftSaveResult, failure error) {
+	if h.userMutationState != nil || mcpInvocation(ctx) || !errors.Is(failure, errPGPSigning) {
+		return
+	}
+	waiting, err := h.db.OutgoingSendForMessageInternal(ctx, saved.MessageID)
+	if err == nil && waiting != nil && waiting.Status == storage.OutgoingSendPending {
+		if err = h.db.MarkPendingOutgoingSendFailed(ctx, waiting.ID, i18n.T(ctx, pgpFailureKey(failure))); err == nil {
+			h.publishMutation(saved.AccountID, "scheduled")
+		}
+	}
+	if err != nil {
+		log.Printf("outgoing-send: stop unsigned message of account %s: %v", saved.AccountID, err)
+	}
 }
 
 // finishPGPCheck stops a send before a provider sees it. Storage failures can

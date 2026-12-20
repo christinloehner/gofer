@@ -8932,6 +8932,7 @@
   "pgp.add_failed": "Der Schlüssel konnte nicht gespeichert werden. Entferne den vorhandenen Schlüssel dieser Adresse, bevor du einen weiteren hinzufügst.",
   "pgp.action_failed": "Die OpenPGP-Aktion ist fehlgeschlagen.",
   "pgp.sign_failed": "Gofer konnte diese Nachricht nicht signieren. Prüfe Schlüssel und Signiermodus der Absenderadresse.",
+  "pgp.queued_unsigned": "Dieses Konto signiert jetzt immer, diese Nachricht wurde aber unsigniert eingeplant und deshalb nicht gesendet. Öffne sie und sende sie erneut.",
   "pgp.verify": "Identität bestätigen, um OpenPGP-Schlüssel zu verwalten",
   "pgp.compose_always": "Diese Nachricht wird mit OpenPGP signiert.",
   "pgp.key_unusable": "Dieser Schlüssel ist für diese Adresse nicht mehr zum Signieren geeignet.",

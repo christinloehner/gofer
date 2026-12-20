@@ -8933,6 +8933,7 @@
   "pgp.add_failed": "Não foi possível salvar. Remova a chave atual deste endereço antes de adicionar outra.",
   "pgp.action_failed": "Não foi possível concluir a ação OpenPGP.",
   "pgp.sign_failed": "Não foi possível assinar. Confira a chave e o modo de assinatura do remetente.",
+  "pgp.queued_unsigned": "Esta conta agora sempre assina, mas esta mensagem foi agendada sem assinatura e não foi enviada. Abra-a e envie novamente.",
   "pgp.verify": "Confirme sua identidade para gerenciar as chaves OpenPGP",
   "pgp.compose_always": "Esta mensagem será assinada com OpenPGP.",
   "pgp.key_unusable": "Esta chave não pode mais assinar com este endereço.",

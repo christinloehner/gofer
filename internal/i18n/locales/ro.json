@@ -8932,6 +8932,7 @@
   "pgp.add_failed": "Cheia nu a putut fi salvată. Elimină cheia existentă înainte de a adăuga alta.",
   "pgp.action_failed": "Acțiunea OpenPGP nu a putut fi finalizată.",
   "pgp.sign_failed": "Mesajul nu a putut fi semnat. Verifică cheia și modul de semnare al expeditorului.",
+  "pgp.queued_unsigned": "Acest cont semnează acum întotdeauna, dar mesajul a fost programat nesemnat și nu a fost trimis. Deschide-l și trimite-l din nou.",
   "pgp.verify": "Confirmă-ți identitatea pentru a gestiona cheile OpenPGP",
   "pgp.compose_always": "Acest mesaj va fi semnat cu OpenPGP.",
   "pgp.key_unusable": "Această cheie nu mai poate semna pentru această adresă.",

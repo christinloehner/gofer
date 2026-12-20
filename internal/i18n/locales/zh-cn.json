@@ -8933,6 +8933,7 @@
   "pgp.add_failed": "无法保存密钥。请先移除此地址的现有密钥再添加。",
   "pgp.action_failed": "无法完成 OpenPGP 操作。",
   "pgp.sign_failed": "无法签署此邮件。请检查发件地址的密钥和签名模式。",
+  "pgp.queued_unsigned": "此账户现在始终签名，但这封邮件排队时未签名，因此没有发送。请打开后重新发送。",
   "pgp.verify": "请验证身份以管理 OpenPGP 密钥",
   "pgp.compose_always": "这封邮件将使用 OpenPGP 签名。",
   "pgp.key_unusable": "此密钥已无法用于对此地址的邮件签名。",

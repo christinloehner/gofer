@@ -8932,6 +8932,7 @@
   "pgp.add_failed": "Salvataggio non riuscito. Rimuovi la chiave esistente per questo indirizzo prima di aggiungerne un’altra.",
   "pgp.action_failed": "Operazione OpenPGP non riuscita.",
   "pgp.sign_failed": "Impossibile firmare il messaggio. Controlla chiave e modalità di firma del mittente.",
+  "pgp.queued_unsigned": "Questo account ora firma sempre, ma questo messaggio era in coda senza firma e non è stato inviato. Aprilo e invialo di nuovo.",
   "pgp.verify": "Verifica la tua identità per gestire le chiavi OpenPGP",
   "pgp.compose_always": "Questo messaggio verrà firmato con OpenPGP.",
   "pgp.key_unusable": "Questa chiave non può più firmare per questo indirizzo.",

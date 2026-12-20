@@ -8933,6 +8933,7 @@
   "pgp.add_failed": "Could not save this key. Remove the existing key for this address before adding another.",
   "pgp.action_failed": "Could not complete the OpenPGP action.",
   "pgp.sign_failed": "Gofer could not sign this message. Check the key and signing mode for the From address.",
+  "pgp.queued_unsigned": "This mailbox now always signs, but this message was queued unsigned, so it wasn’t sent. Open it and send it again.",
   "pgp.verify": "Verify it’s you to manage OpenPGP keys",
   "pgp.compose_always": "This message will be signed with OpenPGP.",
   "pgp.key_unusable": "This key is no longer usable for signing with this address.",

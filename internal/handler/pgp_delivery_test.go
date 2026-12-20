@@ -246,3 +246,127 @@ func TestPGPOutlookGraphPreservesSignedMIME(t *testing.T) {
 		t.Fatalf("unexpected MIME or Bcc header: %v", err)
 	}
 }
+
+// pgpSharedDraft runs a test on a handler that saves drafts and queues mail in
+// one database, with a Drafts folder and a signing key for the mailbox.
+func pgpSharedDraft(t *testing.T, run func(ctx context.Context, h *Handler, db *storage.DB, form url.Values)) {
+	t.Helper()
+	f := newUserContactPushFixture(t, "carddav", http.NotFoundHandler())
+	ctx := auth.ContextWithUser(t.Context(), &auth.User{ID: "alice"})
+	account := f.accounts["alice"]
+	manager := auth.NewManager(&auth.Config{Enabled: true, Mode: auth.ModeManaged}, f.system)
+	if err := f.h.userAccounts.WithUser(ctx, "alice", func(local *config.AccountStore, db *storage.DB) error {
+		h := &Handler{db: db, accountStore: local, auth: manager, blobStore: store.NewBlobStore(t.TempDir()), syncer: mail.NewSyncOrchestrator(db, nil, nil, nil)}
+		if err := db.UpsertFolders(ctx, []storage.UpsertFolderInput{{ID: "drafts", AccountID: account.ID, RemoteID: "drafts", Name: "Drafts", Role: "drafts", Selectable: true}}); err != nil {
+			return err
+		}
+		if err := installPGPDeliveryTestKey(ctx, local, db, "alice", account.ID, account.Email); err != nil {
+			return err
+		}
+		if err := db.SetPGPSigningMode(ctx, account.ID, "manual"); err != nil {
+			return err
+		}
+		run(ctx, h, db, url.Values{
+			"account_id": {account.ID}, "draft_id": {"<pgp-shared@example.test>"},
+			"to": {"robin@example.test"}, "subject": {"Lunch on Friday?"}, "body": {"At noon"},
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pgpScheduleDraft saves the form as a draft and schedules it, as signed as
+// its signing box says.
+func pgpScheduleDraft(t *testing.T, ctx context.Context, h *Handler, form url.Values) storage.OutgoingSend {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodPost, "/compose/draft", strings.NewReader(form.Encode())).WithContext(ctx)
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	saved, failure := h.saveComposeDraftFromForm(ctx, r)
+	if failure != nil {
+		t.Fatalf("save draft: %+v", failure)
+	}
+	msg, err := h.outgoingMessageFromDraft(ctx, saved.MessageID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg.PGPSign = saved.PGPSign
+	send, err := h.queueOutgoingMessage(ctx, saved.AccountID, saved.MessageID, saved.DraftID, msg, time.Now().Add(time.Hour), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return send
+}
+
+// A sent draft is removed only while it still matches what was sent.
+func TestPGPSignedDraftStillMatchesWhatWasSent(t *testing.T) {
+	pgpSharedDraft(t, func(ctx context.Context, h *Handler, db *storage.DB, form url.Values) {
+		form.Set("pgp_sign", "1")
+		send := pgpScheduleDraft(t, ctx, h, form)
+		if !strings.Contains(string(send.MIMEData), "multipart/signed") {
+			t.Fatal("the message was not signed")
+		}
+		if !h.deliveredSnapshotMatchesDraft(ctx, send) {
+			t.Fatal("the signed draft would be kept after sending, ready to be sent again")
+		}
+	})
+}
+
+func TestPGPEditThatCannotSignStopsTheWaitingMessage(t *testing.T) {
+	for _, route := range []string{"/compose/draft", "/compose/schedule"} {
+		t.Run(route, func(t *testing.T) {
+			pgpSharedDraft(t, func(ctx context.Context, h *Handler, db *storage.DB, form url.Values) {
+				send := pgpScheduleDraft(t, ctx, h, form)
+				keys, err := db.PGPSigningKeys(ctx, send.AccountID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := db.RemovePGPSigningKey(ctx, send.AccountID, keys[0].Address, keys[0].Fingerprint); err != nil {
+					t.Fatal(err)
+				}
+				form.Set("pgp_sign", "1")
+				form.Set("schedule_at", time.Now().Add(2*time.Hour).UTC().Truncate(5*time.Minute).Format(time.RFC3339))
+				r := httptest.NewRequest(http.MethodPost, route, strings.NewReader(form.Encode())).WithContext(ctx)
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				w := httptest.NewRecorder()
+				if route == "/compose/draft" {
+					h.handleComposeDraft(w, r)
+				} else {
+					h.handleComposeSchedule(w, r)
+				}
+				if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "could not sign") {
+					t.Fatalf("answer = %d %s", w.Code, w.Body)
+				}
+				waiting, err := db.GetOutgoingSend(ctx, send.ID)
+				if err != nil || waiting.Status != storage.OutgoingSendFailed || waiting.LastError == "" {
+					t.Fatalf("the unsigned message is still waiting: %q %q %v", waiting.Status, waiting.LastError, err)
+				}
+			})
+		})
+	}
+}
+
+func TestPGPAlwaysSignStopsMessagesQueuedUnsigned(t *testing.T) {
+	pgpSharedDraft(t, func(ctx context.Context, h *Handler, db *storage.DB, form url.Values) {
+		send := pgpScheduleDraft(t, ctx, h, form)
+		var snapshot outgoingMessageSnapshot
+		if err := json.Unmarshal(send.MessageJSON, &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkQueuedPGP(ctx, db, send, snapshot); err != nil {
+			t.Fatalf("manual mode: %v", err)
+		}
+		if err := db.SetPGPSigningMode(ctx, send.AccountID, "always"); err != nil {
+			t.Fatal(err)
+		}
+		err := checkQueuedPGP(ctx, db, send, snapshot)
+		if !errors.Is(err, errPGPSigning) || pgpFailureKey(err) != "pgp.queued_unsigned" {
+			t.Fatalf("an unsigned message would be sent from a mailbox that always signs: %v", err)
+		}
+		// Calendar mail is never signed.
+		snapshot.CalendarReply = "BEGIN:VCALENDAR"
+		if err := checkQueuedPGP(ctx, db, send, snapshot); err != nil {
+			t.Fatalf("calendar reply: %v", err)
+		}
+	})
+}

@@ -1019,7 +1019,9 @@ func (h *Handler) deliveredSnapshotMatchesDraft(ctx context.Context, send storag
 			current.HTMLBody = generated
 		}
 	}
-	currentJSON, err := json.Marshal(snapshotOutgoingMessage(current))
+	snapshot := snapshotOutgoingMessage(current)
+	snapshot.PGPFingerprint, snapshot.PGPByAI = delivered.PGPFingerprint, delivered.PGPByAI
+	currentJSON, err := json.Marshal(snapshot)
 	if err != nil {
 		return false
 	}
@@ -1116,6 +1118,7 @@ func (h *Handler) refreshPendingOutgoingSend(ctx context.Context, saved composeD
 	transport := outgoingTransportForMessage(cfg, msg)
 	raw, fingerprint, err := h.buildComposeDelivery(ctx, saved.AccountID, transport, msg)
 	if err != nil {
+		h.failWaitingUnsignable(ctx, saved, err)
 		return fmt.Errorf("build outgoing message: %w", err)
 	}
 	waiting := snapshotOutgoingMessage(msg)

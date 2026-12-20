@@ -11,7 +11,8 @@ import (
 
 // DraftPublication contains immutable candidate files and their delivery jobs.
 // Stage runs after allocating the local ID, inside the write transaction. It
-// must only perform local file work and must clean its candidate on any failure.
+// must only write local files and read the database (never write to it or use
+// the network), and must clean its candidate on any failure.
 type DraftPublication struct {
 	TextPath, HTMLPath, RawPath string
 	Attachments                 []AttachmentRow
