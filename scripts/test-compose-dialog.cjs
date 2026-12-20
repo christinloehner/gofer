@@ -28,6 +28,7 @@ async function main() {
       steps.push('open ' + id)
       queueMicrotask(() => steps.push('dialog picks its focus'))
     }}}}
+    context.refreshComposePGPMode = () => {}
     vm.runInContext(slice('function openComposeDialog(', 'function mailtoDecodedPath('), context)
     context.openComposeDialog('new')
     await Promise.resolve()

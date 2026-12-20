@@ -4,7 +4,7 @@ const vm = require("node:vm")
 
 const source = fs.readFileSync("assets/js/app.js", "utf8")
 const skipField = source.slice(source.indexOf("function _composeSkipsField"), source.indexOf("// syncComposeOneTimeFrom"))
-const updateMode = source.slice(source.indexOf("function updateComposePGPMode"), source.indexOf("// _composeEaseHeight"))
+const updateMode = source.slice(source.indexOf("function refreshComposePGPMode"), source.indexOf("// _composeEaseHeight"))
 const requests = []
 const ctx = vm.createContext({
   encodeURIComponent,
@@ -12,7 +12,9 @@ const ctx = vm.createContext({
     return new Promise(resolve => requests.push({url, resolve}))
   },
 })
-vm.runInContext(skipField + updateMode, ctx)
+const openDialog = source.slice(source.indexOf("function openComposeDialog"), source.indexOf("function mailtoDecodedPath"))
+const writePane = source.slice(source.indexOf("function writeComposePane"), source.indexOf("\n}\n", source.indexOf("function writeComposePane")) + 3)
+vm.runInContext(skipField + updateMode + openDialog, ctx)
 
 const checkbox = {name: "pgp_sign", checked: false}
 const manual = {}
@@ -49,6 +51,20 @@ async function run() {
   await tick()
   assert.equal(manual.hidden, false, "an explicit request remains visible for correction")
   assert.equal(always.hidden, true)
+  // A composer that opens on its default account asks too, each time.
+  const opened = {
+    querySelector: selector => selector === 'input[name="account_id"]' ? {value: "default"} : row,
+  }
+  ctx.window = {}
+  ctx.document = {getElementById: () => opened}
+  ctx.focusComposePrefill = () => {}
+  for (let i = 0; i < 2; i++) {
+    const before = requests.length
+    ctx.openComposeDialog("new")
+    assert.equal(requests.length, before + 1, "opening the composer did not ask for the signing mode")
+    assert.equal(requests[before].url, "/api/accounts/default/pgp/mode")
+  }
+  assert.match(writePane, /refreshComposePGPMode\(paneForm\)/, "the compose pane does not ask for the signing mode")
   console.log("compose OpenPGP signing controls: ok")
 }
 

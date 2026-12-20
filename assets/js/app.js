@@ -19714,6 +19714,16 @@ function syncComposeAccountItems(scope, accountId, identityId) {
   for (var j = 0; j < oneTimeItems.length; j++) oneTimeItems[j].dataset.composeAccountSelected = oneTime ? "true" : "false"
 }
 
+// refreshComposePGPMode asks for the signing mode of the account a composer
+// that just opened sends from. The mode may have changed since it last did.
+function refreshComposePGPMode(form) {
+  var row = form && form.querySelector("[data-compose-pgp-signing]")
+  var account = form && form.querySelector('input[name="account_id"]')
+  if (!row || !account || !account.value) return
+  delete row.dataset.pgpAccount
+  updateComposePGPMode(form, account.value)
+}
+
 function updateComposePGPMode(form, accountId) {
   var row = form && form.querySelector("[data-compose-pgp-signing]")
   if (!row || row.dataset.pgpAccount === accountId) return
@@ -26371,6 +26381,7 @@ function writeComposeIntoView(vals, mode) {
 // the cursor is set then.
 function openComposeDialog(mode) {
   if (window.templ && window.templ.dialog) window.templ.dialog.open("compose-dialog")
+  refreshComposePGPMode(document.getElementById("compose-form"))
   Promise.resolve().then(function () {
     focusComposePrefill(document.getElementById("compose-form"), mode)
   })
@@ -29555,6 +29566,7 @@ function writeComposePane(html, vals, fullWidth, instantFullWidth) {
 
   var paneForm = document.getElementById("compose-pane-form")
   _writeComposeFormValues(paneForm, vals, "compose-pane-")
+  refreshComposePGPMode(paneForm)
   if (!vals || !vals._skipDefaultSignature) applyDefaultComposeSignatureWhenReady(paneForm, false)
 
   if (vals._ccVisible) {
