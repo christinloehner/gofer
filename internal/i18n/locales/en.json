@@ -8919,7 +8919,7 @@
   "pgp.download": "Download public key",
   "pgp.generate": "Generate key",
   "pgp.import": "Import private key",
-  "pgp.private": "Armored private key",
+  "pgp.private": "Private key as text (starts with -----BEGIN PGP)",
   "pgp.passphrase": "Import passphrase (if set)",
   "pgp.publish": "Publish public key",
   "pgp.publish_confirm": "Upload this public key to keys.openpgp.org and request email verification if needed?",
@@ -8937,7 +8937,9 @@
   "pgp.compose_always": "This message will be signed with OpenPGP.",
   "pgp.key_unusable": "This key is no longer usable for signing with this address.",
   "pgp.public_key": "Public key",
+  "pgp.public_key_help": "Others use it to check that a signed message came from you.",
   "pgp.add_key": "Add a key",
+  "pgp.add_key_help": "Create a new signing key for this address, or import one you already have.",
   "pgp.ai": "Let AI access sign",
   "pgp.ai_help": "Connected AI apps may send signed mail from this account. When off, Gofer refuses any message of theirs that would have to be signed.",
   "pgp.ai_sign_refused": "This account doesn’t let AI access sign. The message wasn’t sent."

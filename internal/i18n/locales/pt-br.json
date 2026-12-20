@@ -8919,7 +8919,7 @@
   "pgp.download": "Baixar chave pública",
   "pgp.generate": "Gerar chave",
   "pgp.import": "Importar chave privada",
-  "pgp.private": "Chave privada em formato ASCII",
+  "pgp.private": "Chave privada em texto (começa com -----BEGIN PGP)",
   "pgp.passphrase": "Senha de importação (se houver)",
   "pgp.publish": "Publicar chave pública",
   "pgp.publish_confirm": "Enviar esta chave pública a keys.openpgp.org e solicitar verificação se necessário?",
@@ -8937,7 +8937,9 @@
   "pgp.compose_always": "Esta mensagem será assinada com OpenPGP.",
   "pgp.key_unusable": "Esta chave não pode mais assinar com este endereço.",
   "pgp.public_key": "Chave pública",
+  "pgp.public_key_help": "Outras pessoas a usam para conferir que uma mensagem assinada é sua.",
   "pgp.add_key": "Adicionar chave",
+  "pgp.add_key_help": "Crie uma nova chave de assinatura para este endereço ou importe uma que você já tenha.",
   "pgp.ai": "Permitir que o acesso de IA assine",
   "pgp.ai_help": "Apps de IA conectados podem enviar e-mails assinados por esta conta. Quando desativado, o Gofer recusa qualquer mensagem deles que precise ser assinada.",
   "pgp.ai_sign_refused": "Esta conta não permite que o acesso de IA assine. A mensagem não foi enviada."

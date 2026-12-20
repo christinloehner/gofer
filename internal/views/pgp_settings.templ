@@ -114,7 +114,10 @@ templ PGPSettingsPanel(data PGPSettingsData) {
 
 templ pgpKeyCard(data PGPSettingsData, key storage.PGPSigningKey, index int) {
 	<div class="settings-card space-y-5 rounded-lg border bg-card p-6">
-		<h3 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "pgp.public_key") }</h3>
+		<div>
+			<h3 class="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "pgp.public_key") }</h3>
+			<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "pgp.public_key_help") }</p>
+		</div>
 		<div class="settings-row flex flex-col gap-4 border-t border-border/60 pt-5 sm:flex-row sm:justify-between">
 			<div class="min-w-0">
 				<h4 class="break-all text-sm font-medium text-foreground">{ key.Address }</h4>
@@ -174,7 +177,10 @@ func pgpHasKey(keys []storage.PGPSigningKey, address string) bool {
 templ pgpAddKeyCard(account, address string, index int) {
 	{{ id := "pgp-import-" + strconv.Itoa(index) }}
 	<div class="settings-card space-y-5 rounded-lg border bg-card p-6">
-		<h3 class="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "pgp.add_key") }</h3>
+		<div>
+			<h3 class="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "pgp.add_key") }</h3>
+			<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "pgp.add_key_help") }</p>
+		</div>
 		<div class="settings-row flex flex-col gap-4 border-t border-border/60 pt-5 sm:flex-row sm:justify-between">
 			<h4 class="min-w-0 break-all text-sm font-medium text-foreground">{ address }</h4>
 			<div class="flex w-full shrink-0 flex-col gap-2 sm:w-44">

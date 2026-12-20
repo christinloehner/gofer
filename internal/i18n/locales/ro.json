@@ -8918,7 +8918,7 @@
   "pgp.download": "Descarcă cheia publică",
   "pgp.generate": "Generează cheia",
   "pgp.import": "Importă cheia privată",
-  "pgp.private": "Cheie privată în format ASCII",
+  "pgp.private": "Cheia privată ca text (începe cu -----BEGIN PGP)",
   "pgp.passphrase": "Parola de import (dacă există)",
   "pgp.publish": "Publică cheia publică",
   "pgp.publish_confirm": "Încarci cheia publică la keys.openpgp.org și ceri verificarea dacă este necesar?",
@@ -8936,7 +8936,9 @@
   "pgp.compose_always": "Acest mesaj va fi semnat cu OpenPGP.",
   "pgp.key_unusable": "Această cheie nu mai poate semna pentru această adresă.",
   "pgp.public_key": "Cheie publică",
+  "pgp.public_key_help": "Ceilalți o folosesc pentru a verifica că un mesaj semnat vine de la tine.",
   "pgp.add_key": "Adaugă o cheie",
+  "pgp.add_key_help": "Creează o cheie de semnare nouă pentru această adresă sau importă una pe care o ai deja.",
   "pgp.ai": "Permite accesului AI să semneze",
   "pgp.ai_help": "Aplicațiile AI conectate pot trimite mesaje semnate din acest cont. Când e dezactivat, Gofer refuză orice mesaj al lor care ar trebui semnat.",
   "pgp.ai_sign_refused": "Acest cont nu permite accesului AI să semneze. Mesajul nu a fost trimis."

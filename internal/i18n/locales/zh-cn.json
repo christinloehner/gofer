@@ -8919,7 +8919,7 @@
   "pgp.download": "下载公钥",
   "pgp.generate": "生成密钥",
   "pgp.import": "导入私钥",
-  "pgp.private": "ASCII 格式私钥",
+  "pgp.private": "文本形式的私钥（以 -----BEGIN PGP 开头）",
   "pgp.passphrase": "导入口令（如有）",
   "pgp.publish": "发布公钥",
   "pgp.publish_confirm": "将公钥上传至 keys.openpgp.org，并在需要时请求邮件验证？",
@@ -8937,7 +8937,9 @@
   "pgp.compose_always": "这封邮件将使用 OpenPGP 签名。",
   "pgp.key_unusable": "此密钥已无法用于对此地址的邮件签名。",
   "pgp.public_key": "公钥",
+  "pgp.public_key_help": "他人可用它确认已签名的邮件来自你。",
   "pgp.add_key": "添加密钥",
+  "pgp.add_key_help": "为此地址创建新的签名密钥，或导入已有的密钥。",
   "pgp.ai": "允许 AI 访问签名",
   "pgp.ai_help": "已连接的 AI 应用可以用此账户发送已签名的邮件。关闭后，Gofer 会拒绝它们任何需要签名的邮件。",
   "pgp.ai_sign_refused": "此账户不允许 AI 访问进行签名。邮件未发送。"

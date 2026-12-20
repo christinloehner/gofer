@@ -90,3 +90,27 @@ func TestPGPSettingsVerifyLinkLeavesTheDialog(t *testing.T) {
 		t.Error("the verification link is boosted")
 	}
 }
+
+// Every settings card has a title and says what it is for.
+func TestPGPSettingsCardsAreDescribed(t *testing.T) {
+	var html bytes.Buffer
+	data := PGPSettingsData{
+		Account:   models.Account{ID: "test-mail"},
+		Mode:      "off",
+		Keys:      []storage.PGPSigningKey{{Address: "alex@example.test", Fingerprint: "AABB"}},
+		Addresses: []string{"alex@example.test", "work@example.test"},
+	}
+	if err := PGPSettingsDialog(data).Render(t.Context(), &html); err != nil {
+		t.Fatal(err)
+	}
+	cards := strings.Split(html.String(), `<div class="settings-card`)[1:]
+	if len(cards) != 3 {
+		t.Fatalf("cards = %d, want 3", len(cards))
+	}
+	for i, card := range cards {
+		head, _, _ := strings.Cut(card, "settings-row")
+		if !strings.Contains(head, "</h3>") || !strings.Contains(head, "<p ") {
+			t.Errorf("card %d has no description", i)
+		}
+	}
+}
