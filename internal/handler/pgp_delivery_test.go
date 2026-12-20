@@ -22,7 +22,7 @@ import (
 	"github.com/cristianadrielbraun/gofer/internal/store"
 )
 
-func TestPGPManagedDraftEditPreservesSigning(t *testing.T) {
+func TestPGPManagedDraftEditFollowsSigningChoice(t *testing.T) {
 	f := newUserContactPushFixture(t, "carddav", http.NotFoundHandler())
 	ctx := auth.ContextWithUser(t.Context(), &auth.User{ID: "alice"})
 	account := f.accounts["alice"]
@@ -73,22 +73,54 @@ func TestPGPManagedDraftEditPreservesSigning(t *testing.T) {
 			return err
 		}
 
-		// Editing content must keep the original signing choice, even if an
-		// older client does not send the checkbox back with the edit.
+		// An edit decides again from the box and the key the sender has now.
+		edit := func(body, signer string) {
+			t.Helper()
+			form.Set("body", body)
+			save()
+			edited, err := db.GetOutgoingSend(ctx, send.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var snapshot outgoingMessageSnapshot
+			if err := json.Unmarshal(edited.MessageJSON, &snapshot); err != nil {
+				t.Fatal(err)
+			}
+			signed := strings.Contains(string(edited.MIMEData), "multipart/signed")
+			if snapshot.PGPFingerprint != signer || signed != (signer != "") || !strings.Contains(string(edited.MIMEData), body) {
+				t.Fatalf("%s: signed = %t with %q, want key %q", body, signed, snapshot.PGPFingerprint, signer)
+			}
+			if err := checkQueuedPGP(ctx, db, edited, snapshot); err != nil {
+				t.Fatalf("%s: delivery check: %v", body, err)
+			}
+		}
+		edit("Edited body", fingerprint)
+
 		form.Del("pgp_sign")
-		form.Set("body", "Edited body")
-		save()
-		edited, err := db.GetOutgoingSend(ctx, send.ID)
+		edit("Box cleared", "")
+
+		form.Set("pgp_sign", "1")
+		edit("Box ticked again", fingerprint)
+
+		if err := db.RemovePGPSigningKey(ctx, account.ID, account.Email, fingerprint); err != nil {
+			return err
+		}
+		replacement, public, newPrivate, err := message.PreparePGPSigningKey("Alice", account.Email, "", nil)
 		if err != nil {
 			return err
 		}
-		var snapshot outgoingMessageSnapshot
-		if err := json.Unmarshal(edited.MessageJSON, &snapshot); err != nil {
+		defer clear(newPrivate)
+		key = storage.PGPSigningKey{Address: account.Email, Fingerprint: replacement, Public: public}
+		if err := local.AddPGPSigningKey(ctx, "alice", account.ID, key, newPrivate); err != nil {
 			return err
 		}
-		if snapshot.PGPFingerprint != fingerprint || !strings.Contains(string(edited.MIMEData), "multipart/signed") || !strings.Contains(string(edited.MIMEData), "Edited body") {
-			t.Fatal("queued draft edit lost its signing decision or edited content")
+		edit("Signed with the new key", replacement)
+
+		if err := db.SetPGPSigningMode(ctx, account.ID, "off"); err != nil {
+			return err
 		}
+		form.Del("pgp_sign")
+		edit("Signing turned off", "")
 		return nil
 	}); err != nil {
 		t.Fatal(err)

@@ -241,7 +241,7 @@ func (h *Handler) saveUserComposeDraft(ctx context.Context, r *http.Request) (co
 			}
 			transport := outgoingTransportForMessage(cfg, &delivery)
 			delivery.PGPSign = draft.PGPSign
-			mime, fingerprint, err := h.buildComposeDelivery(ctx, accountID, transport, &delivery, previous.PGPFingerprint)
+			mime, fingerprint, err := h.buildComposeDelivery(ctx, accountID, transport, &delivery)
 			if err != nil {
 				return c, err
 			}

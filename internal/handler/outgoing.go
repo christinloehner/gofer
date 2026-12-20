@@ -218,7 +218,7 @@ func (h *Handler) queueOutgoingMessage(ctx context.Context, accountID string, lo
 		return storage.OutgoingSend{}, fmt.Errorf("account not found")
 	}
 	transport := outgoingTransportForMessage(cfg, msg)
-	raw, fingerprint, err := h.buildComposeDelivery(ctx, accountID, transport, msg, "")
+	raw, fingerprint, err := h.buildComposeDelivery(ctx, accountID, transport, msg)
 	if err != nil {
 		return storage.OutgoingSend{}, fmt.Errorf("build outgoing message: %w", err)
 	}
@@ -1113,7 +1113,7 @@ func (h *Handler) refreshPendingOutgoingSend(ctx context.Context, saved composeD
 		return fmt.Errorf("account not found")
 	}
 	transport := outgoingTransportForMessage(cfg, msg)
-	raw, fingerprint, err := h.buildComposeDelivery(ctx, saved.AccountID, transport, msg, snapshot.PGPFingerprint)
+	raw, fingerprint, err := h.buildComposeDelivery(ctx, saved.AccountID, transport, msg)
 	if err != nil {
 		return fmt.Errorf("build outgoing message: %w", err)
 	}

@@ -17,12 +17,16 @@ import (
 
 var errPGPSigning = errors.New("OpenPGP signing failed for the sender address")
 
-func (h *Handler) buildComposeDelivery(ctx context.Context, account, transport string, msg *message.OutgoingMessage, pinned string) ([]byte, string, error) {
+// buildComposeDelivery writes the MIME to deliver and returns the fingerprint
+// of the key that signed it, or "" for an unsigned message. It signs when the
+// mailbox always signs or the author ticked the box, so a waiting message that
+// is saved again follows the box and the sender's key as they are now.
+func (h *Handler) buildComposeDelivery(ctx context.Context, account, transport string, msg *message.OutgoingMessage) ([]byte, string, error) {
 	mode, err := h.db.PGPSigningMode(ctx, account)
 	if err != nil {
 		return nil, "", fmt.Errorf("load mailbox signing mode: %w", err)
 	}
-	if mode != "always" && !msg.PGPSign && pinned == "" {
+	if mode != "always" && !msg.PGPSign {
 		raw, err := buildOutgoingMIME(transport, msg)
 		return raw, "", err
 	}
@@ -33,9 +37,6 @@ func (h *Handler) buildComposeDelivery(ctx context.Context, account, transport s
 	defer clear(private)
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: load signing material: %w", errPGPSigning, err)
-	}
-	if pinned != "" && pinned != fingerprint {
-		return nil, "", errPGPSigning
 	}
 	raw, err := message.BuildPGPSignedMIME(ctx, msg, transport != storage.OutgoingTransportSMTP, private)
 	if err != nil {
