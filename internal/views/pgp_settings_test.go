@@ -74,3 +74,19 @@ func TestPGPSettingsDialogWaitsForHtmxBeforeOpening(t *testing.T) {
 		t.Error("the dialog opens before its forms are bound")
 	}
 }
+
+// A boosted link would swap the page behind the open dialog, which stays on
+// top of the page it was meant to show.
+func TestPGPSettingsVerifyLinkLeavesTheDialog(t *testing.T) {
+	var html bytes.Buffer
+	data := PGPSettingsData{Account: models.Account{ID: "test-mail"}, Mode: "off", VerifyURL: "/settings/security"}
+	if err := PGPSettingsDialog(data).Render(t.Context(), &html); err != nil {
+		t.Fatal(err)
+	}
+	link := html.String()[strings.Index(html.String(), `href="/settings/security"`):]
+	start := strings.LastIndex(html.String()[:len(html.String())-len(link)], "<a ")
+	tag := html.String()[start:]
+	if !strings.Contains(tag[:strings.Index(tag, ">")], `hx-boost="false"`) {
+		t.Error("the verification link is boosted")
+	}
+}

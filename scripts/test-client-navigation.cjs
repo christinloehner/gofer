@@ -34,6 +34,15 @@ for (const address of ['https://other.test/settings/accounts', '//other.test/con
 assert.equal(window.GoferNavigation.navigate('/settings/accounts'), false, 'Retain normal links if HTMX/controllers are unavailable')
 assert.equal(documentListeners.find(([name]) => name === 'click')[2], true, 'Navigation must mount before HTMX handles links')
 assert.equal(windowListeners.find(([name]) => name === 'popstate')[2], true, 'History must restore the whole screen before old pane listeners run')
+// hx-boost="false" asks for a full page load, as out of an open dialog.
+const click = documentListeners.find(([name]) => name === 'click')[1]
+document.querySelector = () => null
+for (const [boost, looked] of [['false', 0], [null, 1]]) {
+  let reads = 0
+  const link = {hasAttribute: () => false, getAttribute: name => name === 'hx-boost' ? boost : null, get href() { reads++; return 'https://gofer.test/settings/security' }}
+  click({button: 0, target: {closest: () => link}})
+  assert.equal(reads, looked, 'hx-boost ' + boost)
+}
 const count = documentListeners.length + windowListeners.length + bodyListeners.length
 vm.runInContext(source, context)
 assert.equal(documentListeners.length + windowListeners.length + bodyListeners.length, count, 'History restores must not install duplicate listeners')

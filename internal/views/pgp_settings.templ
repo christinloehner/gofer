@@ -53,7 +53,7 @@ templ PGPSettingsPanel(data PGPSettingsData) {
 				<p role="alert" class="text-sm text-destructive">{ i18n.T(ctx, data.Error) }</p>
 			}
 			if data.VerifyURL != "" {
-				@button.Button(button.Props{Href: data.VerifyURL, Variant: button.VariantOutline}) {
+				@button.Button(button.Props{Href: data.VerifyURL, Variant: button.VariantOutline, Attributes: templ.Attributes{"hx-boost": "false"}}) {
 					{ i18n.T(ctx, "pgp.verify") }
 				}
 			}

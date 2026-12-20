@@ -366,6 +366,8 @@
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     var link = event.target.closest && event.target.closest("a[href]")
     if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
+    // An explicit hx-boost="false" asks for a full page load.
+    if (link.getAttribute("hx-boost") === "false") return
     var destination = route(link.href)
     if (!destination) return
     var settings = destination.mode === "settings"
